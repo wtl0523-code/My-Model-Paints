@@ -31,8 +31,10 @@
         .tag-T { background-color: #06b6d4; color: #ffffff; }
         .tag-default { background-color: #94a3b8; color: #ffffff; }
 
-        .fs-swatch { width: 50px; height: 22px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.15); flex-shrink: 0; cursor: pointer; }
-        .brand-swatch { width: 36px; height: 18px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.1); margin-left: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 9px; color: #94a3b8; background: #f8fafc; }
+        .fs-swatch { width: 50px; height: 22px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.15); flex-shrink: 0; cursor: pointer; display: inline-block; transition: transform 0.15s; }
+        .fs-swatch:hover { transform: scale(1.06); }
+        .brand-swatch { width: 36px; height: 18px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.12); margin-left: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; color: #94a3b8; background: #f8fafc; transition: transform 0.15s; }
+        .brand-swatch:hover { transform: scale(1.08); }
 
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: #f1f5f9; }
@@ -176,7 +178,53 @@
         </div>
     </main>
 
-    <input type="color" id="global-color-picker" style="position: absolute; left: -9999px; opacity: 0; width: 1px; height: 1px;">
+    <!-- 🎨 色塊設定 Modal（支援直接輸入/貼上 Hex 色碼 + 視覺調色盤） -->
+    <div id="color-modal" onclick="if(event.target === this) closeColorModal()" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center p-4 z-[2100]">
+        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden">
+            <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                <div>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">設定顯示色塊</p>
+                    <h3 id="color-modal-title" class="text-base font-black text-slate-800 font-mono">---</h3>
+                </div>
+                <button onclick="closeColorModal()" class="text-slate-400 hover:text-slate-600 text-lg p-1">✕</button>
+            </div>
+            <div class="p-5 space-y-4">
+                <!-- 大型預覽色塊 + 點擊開啟系統調色盤 -->
+                <div class="flex items-center gap-3">
+                    <div id="modal-color-preview" class="w-16 h-16 rounded-xl border border-slate-300 shadow-inner shrink-0 transition-colors" style="background-color: #94a3b8;"></div>
+                    <div class="flex-1">
+                        <label class="text-[11px] font-bold text-slate-500 block mb-1.5">方式一：視覺調色盤</label>
+                        <label class="flex items-center justify-between w-full px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl cursor-pointer transition-colors">
+                            <span class="text-xs font-bold text-slate-700">🎨 開啟系統選色器</span>
+                            <input type="color" id="modal-color-picker" value="#94a3b8" class="w-7 h-7 rounded cursor-pointer border-0 bg-transparent p-0">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 直接輸入 / 貼上 Hex 色碼 -->
+                <div>
+                    <label class="text-[11px] font-bold text-slate-500 block mb-1.5">方式二：直接輸入或貼上 Hex 色碼</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="modal-hex-input" placeholder="#4c5359" maxlength="7" autocomplete="off" spellcheck="false" class="flex-1 min-w-0 font-mono text-sm font-bold uppercase tracking-wider border border-slate-300 rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-blue-500">
+                        <button type="button" onclick="pasteHexFromClipboard()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold shrink-0 transition-colors">
+                            📋 貼上
+                        </button>
+                    </div>
+                    <p id="modal-hex-hint" class="text-[11px] text-slate-400 mt-1.5">支援 6 碼（如 <code class="font-mono text-slate-600">#4c5359</code> 或 <code class="font-mono text-slate-600">4c5359</code>）及 3 碼色碼</p>
+                </div>
+
+                <!-- 底部按鈕列 -->
+                <div class="flex items-center gap-2 pt-1">
+                    <button type="button" id="modal-reset-btn" onclick="resetModalColor()" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-xs font-bold transition-colors">
+                        恢復預設
+                    </button>
+                    <button type="button" onclick="confirmModalColor()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-black shadow active:scale-95 transition-all">
+                        確定套用並同步
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- 新增 Modal -->
     <div id="add-modal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center p-4 z-[2000]">
@@ -225,6 +273,7 @@
         let autoSyncTimer = null;
         let colorSyncTimer = null;
         let isSyncing = false;
+        let currentEditingColorKey = null;
         
         // ==========================================
         // 🎨 終極精準色碼庫：全面重建 Vallejo 色碼 + FS 標準色
@@ -723,7 +772,6 @@
                 return;
             }
             if (isSyncing) {
-                // 若正在寫入 CSV，稍後 1.5 秒再寫入顏色檔避免 SHA 衝突
                 clearTimeout(colorSyncTimer);
                 colorSyncTimer = setTimeout(() => syncColorsToGitHub(isManual), 1500);
                 return;
@@ -762,9 +810,7 @@
             try {
                 const stamp = new Date().toLocaleString('zh-TW');
                 await putGitHubFileText(GITHUB_CONFIG.filePath, buildCSVContent(), `Update paints.csv (${stamp})`, token);
-                if (Object.keys(savedColors).length > 0) {
-                    await putGitHubFileText(GITHUB_CONFIG.colorFilePath, JSON.stringify(savedColors, null, 2), `Update custom colors (${stamp})`, token);
-                }
+                await putGitHubFileText(GITHUB_CONFIG.colorFilePath, JSON.stringify(savedColors, null, 2), `Update custom colors (${stamp})`, token);
                 const nowStr = new Date().toTimeString().slice(0, 5);
                 setSyncStatus(`✅ 全部已存雲端 (${nowStr})`, 'success');
                 if (isManual) {
@@ -801,6 +847,97 @@
         }
 
         // ==========================================
+        // 🎨 雙模式選色 Modal（Hex 直輸 + 視覺調色盤）
+        // ==========================================
+        function normalizeHex(raw) {
+            if (!raw) return null;
+            let s = raw.trim().replace(/^#/, '');
+            if (/^[0-9a-fA-F]{3}$/.test(s)) {
+                s = s.split('').map(c => c + c).join('');
+            }
+            if (/^[0-9a-fA-F]{6}$/.test(s)) {
+                return '#' + s.toLowerCase();
+            }
+            return null;
+        }
+
+        window.openColorModal = function(key) {
+            currentEditingColorKey = key;
+            const currentHex = normalizeHex(colorCache[key]) || '#94a3b8';
+            document.getElementById('color-modal-title').textContent = key;
+            document.getElementById('modal-color-preview').style.backgroundColor = currentHex;
+            document.getElementById('modal-color-picker').value = currentHex;
+            document.getElementById('modal-hex-input').value = currentHex;
+            const hint = document.getElementById('modal-hex-hint');
+            hint.innerHTML = '支援 6 碼（如 <code class="font-mono text-slate-600">#4c5359</code> 或 <code class="font-mono text-slate-600">4c5359</code>）及 3 碼色碼';
+            hint.className = 'text-[11px] text-slate-400 mt-1.5';
+            document.getElementById('color-modal').classList.remove('hidden');
+            setTimeout(() => {
+                const hexInput = document.getElementById('modal-hex-input');
+                hexInput.focus();
+                hexInput.select();
+            }, 60);
+        };
+
+        window.closeColorModal = function() {
+            document.getElementById('color-modal').classList.add('hidden');
+            currentEditingColorKey = null;
+        };
+
+        window.pasteHexFromClipboard = async function() {
+            const hexInput = document.getElementById('modal-hex-input');
+            try {
+                const text = await navigator.clipboard.readText();
+                if (text) {
+                    hexInput.value = text.trim();
+                    hexInput.dispatchEvent(new Event('input'));
+                }
+            } catch (e) {
+                hexInput.focus();
+                hexInput.select();
+            }
+        };
+
+        window.confirmModalColor = function() {
+            if (!currentEditingColorKey) return;
+            const rawVal = document.getElementById('modal-hex-input').value;
+            const validHex = normalizeHex(rawVal);
+            if (!validHex) {
+                const hint = document.getElementById('modal-hex-hint');
+                hint.textContent = '⚠️ 色碼格式錯誤，請輸入有效的 Hex 色碼（例如 #4c5359）';
+                hint.className = 'text-[11px] text-red-600 font-bold mt-1.5';
+                document.getElementById('modal-hex-input').focus();
+                return;
+            }
+            const key = currentEditingColorKey;
+            if ((defaultColorCache[key] || '').toLowerCase() === validHex.toLowerCase()) {
+                delete savedColors[key];
+            } else {
+                savedColors[key] = validHex;
+            }
+            colorCache[key] = validHex;
+            localStorage.setItem(COLOR_CACHE_KEY, JSON.stringify(savedColors));
+            closeColorModal();
+            render();
+            scheduleColorAutoSync();
+        };
+
+        window.resetModalColor = function() {
+            if (!currentEditingColorKey) return;
+            const key = currentEditingColorKey;
+            delete savedColors[key];
+            if (defaultColorCache[key]) {
+                colorCache[key] = defaultColorCache[key];
+            } else {
+                delete colorCache[key];
+            }
+            localStorage.setItem(COLOR_CACHE_KEY, JSON.stringify(savedColors));
+            closeColorModal();
+            render();
+            scheduleColorAutoSync();
+        };
+
+        // ==========================================
         // 🚀 初始化與事件綁定
         // ==========================================
         function init() {
@@ -820,16 +957,39 @@
             document.getElementById('brand-filter').addEventListener('change', render);
             document.getElementById('color-filter').addEventListener('change', render);
             document.getElementById('add-paint-form').addEventListener('submit', handleAddPaint);
-            const p = document.getElementById('global-color-picker');
-            p.addEventListener('change', (e) => {
-                const hex = e.target.value;
-                const key = p.getAttribute('data-target-key');
-                if (key) {
-                    savedColors[key] = hex;
-                    colorCache[key] = hex;
-                    localStorage.setItem(COLOR_CACHE_KEY, JSON.stringify(savedColors));
-                    render();
-                    scheduleColorAutoSync();
+
+            const modalPicker = document.getElementById('modal-color-picker');
+            const modalHexInput = document.getElementById('modal-hex-input');
+
+            modalPicker.addEventListener('input', (e) => {
+                const hex = e.target.value.toLowerCase();
+                modalHexInput.value = hex;
+                document.getElementById('modal-color-preview').style.backgroundColor = hex;
+                const hint = document.getElementById('modal-hex-hint');
+                hint.innerHTML = '支援 6 碼（如 <code class="font-mono text-slate-600">#4c5359</code> 或 <code class="font-mono text-slate-600">4c5359</code>）及 3 碼色碼';
+                hint.className = 'text-[11px] text-slate-400 mt-1.5';
+            });
+
+            modalHexInput.addEventListener('input', (e) => {
+                const validHex = normalizeHex(e.target.value);
+                const hint = document.getElementById('modal-hex-hint');
+                if (validHex) {
+                    document.getElementById('modal-color-preview').style.backgroundColor = validHex;
+                    modalPicker.value = validHex;
+                    hint.textContent = `✓ 有效色碼：${validHex.toUpperCase()}`;
+                    hint.className = 'text-[11px] text-emerald-600 font-bold mt-1.5';
+                } else {
+                    hint.innerHTML = '支援 6 碼（如 <code class="font-mono text-slate-600">#4c5359</code> 或 <code class="font-mono text-slate-600">4c5359</code>）及 3 碼色碼';
+                    hint.className = 'text-[11px] text-slate-400 mt-1.5';
+                }
+            });
+
+            modalHexInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    confirmModalColor();
+                } else if (e.key === 'Escape') {
+                    closeColorModal();
                 }
             });
         }
@@ -898,8 +1058,6 @@
             render();
         }
 
-        window.pickColor = function(k) { const p = document.getElementById('global-color-picker'); p.setAttribute('data-target-key', k); p.click(); }
-
         function render() {
             const t = document.getElementById('search-input').value.toLowerCase();
             const bf = document.getElementById('brand-filter').value, cf = document.getElementById('color-filter').value;
@@ -917,6 +1075,8 @@
                 const bk = `${p.brand}-${p.code}`, bh = colorCache[bk];
                 const cleanFS = p.stdColor ? p.stdColor.split(/[\n\r]+/)[0].replace(/\s+/g, '').toUpperCase() : '';
                 const fh = colorCache[cleanFS];
+                const safeBk = bk.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                const safeFS = cleanFS.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
                 return `
                 <div class="paint-card bg-white rounded-2xl border border-slate-200 p-3.5 flex flex-col shadow-sm relative overflow-hidden">
                     <button onclick="deletePaint(${p.id})" class="absolute top-2 right-2 text-slate-300 hover:text-red-500 font-bold p-1">✕</button>
@@ -928,7 +1088,7 @@
                             </div>
                             <div class="flex items-center">
                                 <h3 class="text-lg font-black text-slate-800 leading-none">${p.code}</h3>
-                                <span class="brand-swatch" style="background-color: ${bh || '#f8fafc'}" onclick="pickColor('${bk}')" title="點擊修改顏色">${bh ? '' : '+'}</span>
+                                <span class="brand-swatch" style="background-color: ${bh || '#f8fafc'}" onclick="openColorModal('${safeBk}')" title="點擊輸入 Hex 色碼或開啟調色盤">${bh ? '' : '+'}</span>
                             </div>
                         </div>
                     </div>
@@ -937,7 +1097,7 @@
                         ${p.usage ? `<p class="text-[11px] text-slate-400 line-clamp-1 italic font-medium"># ${p.usage}</p>` : ''}
                     </div>
                     <div class="space-y-2 mt-auto">
-                        ${p.stdColor ? `<div class="bg-slate-50 p-2 rounded-lg flex items-center justify-between border border-slate-100"><div class="flex items-center gap-2"><span class="text-[9px] text-slate-400 font-bold uppercase">FS</span><span class="text-[11px] text-slate-700 font-mono font-bold">${cleanFS}</span></div><span class="fs-swatch" style="background-color: ${fh || '#f1f5f9'}" onclick="pickColor('${cleanFS}')" title="點擊修改顏色"></span></div>` : ''}
+                        ${p.stdColor ? `<div class="bg-slate-50 p-2 rounded-lg flex items-center justify-between border border-slate-100"><div class="flex items-center gap-2"><span class="text-[9px] text-slate-400 font-bold uppercase">FS</span><span class="text-[11px] text-slate-700 font-mono font-bold">${cleanFS}</span></div><span class="fs-swatch" style="background-color: ${fh || '#f1f5f9'}" onclick="openColorModal('${safeFS}')" title="點擊輸入 Hex 色碼或開啟調色盤"></span></div>` : ''}
                         <div class="flex items-center justify-between">
                             <div class="flex items-center bg-slate-100 rounded-lg p-0.5">
                                 <button onclick="updateQty(${p.id}, -1)" class="w-8 h-8 rounded-md bg-white shadow-sm font-bold active:bg-red-50">-</button>
