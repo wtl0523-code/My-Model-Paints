@@ -184,7 +184,7 @@
             <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
                 <div>
                     <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">設定顯示色塊</p>
-                    <h3 id="color-modal-title" class="text-base font-black text-slate-800 font-mono">---</h3>
+                    <h3 id="color-modal-title" class="text-base font-black text-slate-800 font-mono break-all">---</h3>
                 </div>
                 <button onclick="closeColorModal()" class="text-slate-400 hover:text-slate-600 text-lg p-1">✕</button>
             </div>
@@ -1058,9 +1058,23 @@
             render();
         }
 
+        function getDuplicateBrandCodeSet() {
+            const counts = {};
+            paints.forEach(p => {
+                const k = `${p.brand}-${p.code}`;
+                counts[k] = (counts[k] || 0) + 1;
+            });
+            const dupes = new Set();
+            Object.keys(counts).forEach(k => {
+                if (counts[k] > 1) dupes.add(k);
+            });
+            return dupes;
+        }
+
         function render() {
             const t = document.getElementById('search-input').value.toLowerCase();
             const bf = document.getElementById('brand-filter').value, cf = document.getElementById('color-filter').value;
+            const duplicateKeys = getDuplicateBrandCodeSet();
             const filtered = paints.filter(p => {
                 const s = `${p.brand} ${p.code} ${p.name} ${p.stdColor} ${p.usage}`.toLowerCase();
                 return s.includes(t) && (!bf || p.brand === bf) && (!cf || p.colorFamily === cf);
@@ -1072,7 +1086,10 @@
             if (filtered.length === 0) { g.innerHTML = ''; document.getElementById('empty-state').classList.remove('hidden'); return; }
             document.getElementById('empty-state').classList.add('hidden');
             g.innerHTML = filtered.map(p => {
-                const bk = `${p.brand}-${p.code}`, bh = colorCache[bk];
+                const baseBk = `${p.brand}-${p.code}`;
+                const needsNameKey = duplicateKeys.has(baseBk) || p.brand === p.code || !p.code;
+                const bk = needsNameKey ? `${baseBk}-${(p.name || p.stdColor || p.id).toString().trim()}` : baseBk;
+                const bh = colorCache[bk];
                 const cleanFS = p.stdColor ? p.stdColor.split(/[\n\r]+/)[0].replace(/\s+/g, '').toUpperCase() : '';
                 const fh = colorCache[cleanFS];
                 const safeBk = bk.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
