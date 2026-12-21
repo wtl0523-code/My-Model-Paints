@@ -1,0 +1,1639 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <title>我的模型漆管理系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f1f5f9; -webkit-tap-highlight-color: transparent; }
+        #drawer { transition: transform 0.3s ease-in-out; z-index: 1000; }
+        #drawer.closed { transform: translateX(-100%); }
+        #drawer-overlay { transition: opacity 0.3s ease-in-out; z-index: 999; }
+        .paint-card { transition: all 0.2s ease-in-out; min-height: 185px; }
+        .paint-card:hover { transform: translateY(-2px); box-shadow: 0 8px 15px -5px rgba(0, 0, 0, 0.1); }
+
+        /* 完整分類標籤樣式（涵蓋 paints.csv 全部 20 種分類與舊版代號） */
+        .tag-白 { background-color: #ffffff; color: #475569; border: 1px solid #cbd5e1; }
+        .tag-土 { background-color: #92400e; color: #ffffff; }
+        .tag-棕 { background-color: #5c3a21; color: #ffffff; }
+        .tag-黑 { background-color: #0f172a; color: #ffffff; }
+        .tag-灰 { background-color: #475569; color: #ffffff; }
+        .tag-金屬 { background-color: linear-gradient(135deg, #e2e8f0, #94a3b8); background: #cbd5e1; color: #0f172a; border: 1px solid #94a3b8; }
+        .tag-銀 { background-color: #cbd5e1; color: #1e293b; border: 1px solid #94a3b8; }
+        .tag-金 { background-color: #ca8a04; color: #ffffff; }
+        .tag-紅 { background-color: #b91c1c; color: #ffffff; }
+        .tag-橙 { background-color: #ea580c; color: #ffffff; }
+        .tag-黃 { background-color: #facc15; color: #422006; }
+        .tag-綠 { background-color: #15803d; color: #ffffff; }
+        .tag-藍 { background-color: #1d4ed8; color: #ffffff; }
+        .tag-舊 { background-color: #78716c; color: #ffffff; }
+        .tag-透 { background-color: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
+        .tag-清漆 { background-color: #e0e7ff; color: #3730a3; border: 1px solid #a5b4fc; }
+        .tag-底漆, .tag-P { background-color: #db2777; color: #ffffff; }
+        .tag-溶劑, .tag-M { background-color: #7c3aed; color: #ffffff; }
+        .tag-介質 { background-color: #6d28d9; color: #ffffff; }
+        .tag-膠水 { background-color: #0f766e; color: #ffffff; }
+        .tag-工具, .tag-T { background-color: #0891b2; color: #ffffff; }
+        .tag-其他, .tag-default { background-color: #94a3b8; color: #ffffff; }
+
+        .fs-swatch { width: 52px; height: 22px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.16); flex-shrink: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #94a3b8; transition: transform 0.15s; }
+        .fs-swatch:hover { transform: scale(1.06); }
+        .brand-swatch { width: 38px; height: 20px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.16); margin-left: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #94a3b8; background: #f8fafc; flex-shrink: 0; transition: transform 0.15s; }
+        .brand-swatch:hover { transform: scale(1.08); }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="overflow-x-hidden">
+
+    <div id="drawer-overlay" onclick="closeDrawer()" class="fixed inset-0 bg-black opacity-0 pointer-events-none hidden transition-opacity duration-300"></div>
+
+    <!-- 側邊選單 -->
+    <aside id="drawer" class="fixed top-0 left-0 h-full w-80 bg-white shadow-2xl closed overflow-y-auto">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+            <h2 class="text-lg font-black text-slate-800">系統選單</h2>
+            <button type="button" onclick="toggleDrawer()" class="text-slate-400 hover:text-slate-600 p-2" aria-label="關閉選單">✕</button>
+        </div>
+        <div class="p-4 space-y-3">
+            <button type="button" onclick="openAddModal()" class="w-full text-left px-4 py-3 rounded-xl hover:bg-blue-50 text-blue-600 font-bold flex items-center gap-3 transition-colors border border-blue-100 shadow-sm">
+                <span class="text-lg">➕</span> 新增單筆漆料
+            </button>
+
+            <div class="h-px bg-slate-100 my-2"></div>
+
+            <!-- GitHub 雲端同步設定區（13 欄單一資料庫） -->
+            <div class="px-1">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">GitHub 雲端資料庫同步</p>
+                <div class="bg-emerald-50/80 p-3.5 rounded-xl border border-emerald-200 space-y-2.5">
+                    <div class="text-[11px] text-emerald-900 font-mono bg-white/80 px-2.5 py-1.5 rounded-lg border border-emerald-100 break-all">
+                        wtl0523-code/My-Model-Paints/<br><b>paints.csv</b>（13 欄含 HEX 色碼）
+                    </div>
+                    <p class="text-[10px] text-emerald-800 leading-relaxed">
+                        色碼與來源已全部整合進 <b>paints.csv</b>，系統不再讀取或覆寫舊的 colors.json。
+                    </p>
+                    <div>
+                        <label for="github-token-input" class="text-[11px] font-bold text-emerald-900 block mb-1">修改專用金鑰 (Token)</label>
+                        <div class="flex gap-1.5">
+                            <input type="password" id="github-token-input" placeholder="貼上 ghp_ 或 github_pat_ Token" class="flex-1 min-w-0 text-xs bg-white border border-emerald-200 rounded-lg px-2.5 py-2 outline-none focus:ring-2 focus:ring-emerald-500">
+                            <button type="button" onclick="saveGitHubToken()" class="bg-emerald-600 text-white px-3 py-2 rounded-lg font-bold text-xs shadow hover:bg-emerald-700 shrink-0">儲存</button>
+                        </div>
+                        <p class="text-[10px] text-emerald-700 mt-1 leading-relaxed">每台裝置僅需輸入一次；Fine-grained Token 請開啟 Contents 讀寫權限。</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5 pt-1">
+                        <button type="button" onclick="loadFromGitHub(true)" class="bg-white text-emerald-800 border border-emerald-200 py-2 rounded-lg font-bold text-[11px] hover:bg-emerald-100 transition-colors">
+                            🔄 重新讀取雲端
+                        </button>
+                        <button type="button" onclick="syncToGitHub(true)" class="bg-emerald-600 text-white py-2 rounded-lg font-bold text-[11px] shadow-sm hover:bg-emerald-700 transition-colors">
+                            ☁️ 立即寫入雲端
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="h-px bg-slate-100 my-2"></div>
+
+            <div class="px-1">
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">本機 CSV 匯入 / 備份</p>
+                <div class="bg-blue-50 p-3.5 rounded-xl border border-blue-100 mb-3">
+                    <label for="encoding-selector" class="text-[11px] font-bold text-blue-800 block mb-2">從本機匯入 CSV（支援 13 欄與舊 9 欄）</label>
+                    <select id="encoding-selector" class="w-full text-xs bg-white border border-blue-200 rounded-lg px-2 py-2 mb-2 outline-none">
+                        <option value="utf-8">UTF-8 編碼 (推薦)</option>
+                        <option value="big5">Big5 編碼 (Excel)</option>
+                    </select>
+                    <input type="file" id="csv-upload" accept=".csv,text/csv" class="hidden">
+                    <button type="button" onclick="document.getElementById('csv-upload').click()" class="w-full bg-blue-600 text-white py-2 rounded-lg font-bold text-xs shadow hover:bg-blue-700">選擇本機 CSV 檔案</button>
+                </div>
+                <button type="button" onclick="exportCSV()" class="w-full text-left px-4 py-2 rounded-xl hover:bg-slate-50 text-slate-700 font-bold flex items-center gap-3 transition-colors border border-slate-100 text-sm">
+                    📥 下載 13 欄 CSV 備份檔
+                </button>
+            </div>
+            <div class="h-px bg-slate-100 my-2"></div>
+            <button type="button" onclick="clearStorage()" class="w-full text-left px-4 py-2 rounded-xl hover:bg-red-50 text-red-500 font-bold flex items-center gap-3 transition-colors text-sm">
+                🗑️ 清空本機資料快取
+            </button>
+        </div>
+    </aside>
+
+    <main class="max-w-7xl mx-auto p-3 md:p-8">
+        <header class="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <button type="button" onclick="toggleDrawer()" class="p-2.5 bg-white rounded-xl shadow-sm hover:bg-slate-50 border border-slate-200 transition-colors shrink-0" aria-label="開啟選單">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                </button>
+                <h1 class="text-lg md:text-2xl font-black text-slate-800 truncate">模型漆管理</h1>
+            </div>
+
+            <!-- 雲端同步狀態與快速按鈕 -->
+            <div class="flex items-center gap-2 shrink-0">
+                <span id="sync-status" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-200/80 text-slate-600 whitespace-nowrap">
+                    ⏳ 連線檢查中...
+                </span>
+                <button type="button" id="header-sync-btn" onclick="handleHeaderSyncClick()" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-sm hover:bg-emerald-700 active:scale-95 transition-all whitespace-nowrap">
+                    ☁️ 同步
+                </button>
+            </div>
+        </header>
+
+        <!-- 空狀態 -->
+        <div id="welcome-state" class="hidden text-center py-16 bg-white rounded-2xl border border-slate-200 shadow-sm mb-6">
+            <div class="text-5xl mb-4">📂</div>
+            <h2 class="text-xl font-black text-slate-800 mb-2">尚未載入模型漆資料庫</h2>
+            <p class="text-slate-500 text-sm mb-6 px-6 leading-relaxed">
+                請確認 GitHub 倉庫已上傳 <b>paints.csv</b>，<br>或點擊下方按鈕從本機匯入 CSV。
+            </p>
+            <div class="flex flex-wrap justify-center gap-3 px-4">
+                <button type="button" onclick="loadFromGitHub(true)" class="bg-emerald-600 text-white px-5 py-2.5 rounded-xl font-black shadow hover:bg-emerald-700">
+                    🔄 讀取雲端 CSV
+                </button>
+                <button type="button" onclick="toggleDrawer()" class="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-black shadow hover:bg-blue-700">
+                    ⚙️ 開啟選單設定
+                </button>
+            </div>
+        </div>
+
+        <div id="main-content" class="hidden">
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+                <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+                    <p class="text-slate-400 text-[9px] font-bold uppercase mb-1">品項數 / 總瓶數</p>
+                    <div class="flex items-baseline gap-1.5 flex-wrap">
+                        <p id="total-count" class="text-2xl font-black text-blue-600 leading-none">0</p>
+                        <span id="total-bottles" class="text-[11px] font-bold text-slate-400">共 0 瓶</span>
+                    </div>
+                </div>
+                <div id="brand-stats" class="bg-white p-3 rounded-xl shadow-sm border border-slate-200 col-span-1 md:col-span-4 flex items-center overflow-x-auto whitespace-nowrap gap-2 no-scrollbar" title="點擊廠牌可快速篩選"></div>
+            </div>
+
+            <!-- 搜尋與過濾 -->
+            <div class="bg-white p-3 rounded-xl shadow-md border border-slate-100 mb-4 flex flex-col gap-2 sticky top-2 z-10">
+                <div class="relative flex-1">
+                    <span class="absolute left-3 top-2.5 text-slate-400 text-sm">🔍</span>
+                    <input type="text" id="search-input" placeholder="搜尋編號、廠牌、系列、名稱、FS/RAL/RLM、用途、其它色號..." class="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="flex gap-2">
+                    <select id="brand-filter" class="flex-1 px-2 py-2 text-xs rounded-lg border border-slate-200 bg-slate-50 font-bold text-slate-700 outline-none">
+                        <option value="">所有品牌</option>
+                    </select>
+                    <select id="color-filter" class="flex-1 px-2 py-2 text-xs rounded-lg border border-slate-200 bg-slate-50 font-bold text-slate-700 outline-none">
+                        <option value="">所有分類</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="paint-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"></div>
+            <div id="empty-state" class="hidden text-center py-20">
+                <p class="text-slate-400 text-sm font-medium">沒有找到相符的漆料</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- 🎨 色塊設定 Modal -->
+    <div id="color-modal" onclick="if(event.target === this) closeColorModal()" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center p-4 z-[2100]">
+        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden">
+            <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50 gap-2">
+                <div class="min-w-0">
+                    <p id="color-modal-kicker" class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">設定顯示色塊</p>
+                    <h3 id="color-modal-title" class="text-base font-black text-slate-800 font-mono break-all">---</h3>
+                    <p id="color-modal-subtitle" class="text-[11px] text-slate-500 mt-0.5"></p>
+                </div>
+                <button type="button" onclick="closeColorModal()" class="text-slate-400 hover:text-slate-600 text-lg p-1 shrink-0" aria-label="關閉">✕</button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div class="flex items-center gap-3">
+                    <div id="modal-color-preview" class="w-16 h-16 rounded-xl border border-slate-300 shadow-inner shrink-0 transition-colors" style="background-color: #94a3b8;"></div>
+                    <div class="flex-1">
+                        <label class="text-[11px] font-bold text-slate-500 block mb-1.5">方式一：視覺調色盤</label>
+                        <label class="flex items-center justify-between w-full px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl cursor-pointer transition-colors">
+                            <span class="text-xs font-bold text-slate-700">🎨 開啟系統選色器</span>
+                            <input type="color" id="modal-color-picker" value="#94a3b8" class="w-7 h-7 rounded cursor-pointer border-0 bg-transparent p-0">
+                        </label>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="modal-hex-input" class="text-[11px] font-bold text-slate-500 block mb-1.5">方式二：直接輸入或貼上 Hex 色碼</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="modal-hex-input" placeholder="#4c5359" maxlength="20" autocomplete="off" spellcheck="false" class="flex-1 min-w-0 font-mono text-sm font-bold uppercase tracking-wider border border-slate-300 rounded-xl px-3 py-2.5 outline-none focus:ring-2 focus:ring-blue-500">
+                        <button type="button" onclick="pasteHexFromClipboard()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold shrink-0 transition-colors">
+                            📋 貼上
+                        </button>
+                    </div>
+                    <p id="modal-hex-hint" class="text-[11px] text-slate-400 mt-1.5">支援 6 碼（如 <code class="font-mono text-slate-600">#4c5359</code> 或 <code class="font-mono text-slate-600">4c5359</code>）及 3 碼色碼</p>
+                </div>
+
+                <div class="flex items-center gap-2 pt-1">
+                    <button type="button" id="modal-reset-btn" onclick="resetModalColor()" class="px-3.5 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-xs font-bold transition-colors">
+                        清除色碼
+                    </button>
+                    <button type="button" onclick="confirmModalColor()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-black shadow active:scale-95 transition-all">
+                        確定套用並同步
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 新增 / 編輯 Modal -->
+    <div id="paint-modal" onclick="if(event.target === this) closePaintModal()" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center p-4 z-[2000]">
+        <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                <h3 id="paint-modal-title" class="text-lg font-black text-slate-800">新增漆料</h3>
+                <button type="button" onclick="closePaintModal()" class="text-slate-400 hover:text-slate-600 text-xl" aria-label="關閉">✕</button>
+            </div>
+            <form id="paint-form" class="p-5 space-y-3 overflow-y-auto max-h-[78vh]">
+                <input type="hidden" id="edit-paint-id" value="">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="form-brand" class="text-[11px] font-bold text-slate-500 block mb-1">廠牌*</label>
+                        <input id="form-brand" name="brand" list="brand-list" required placeholder="選擇或輸入" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                        <datalist id="brand-list"></datalist>
+                    </div>
+                    <div>
+                        <label for="form-series" class="text-[11px] font-bold text-slate-500 block mb-1">系列</label>
+                        <input id="form-series" name="series" list="series-list" placeholder="例如：Model Air" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                        <datalist id="series-list"></datalist>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="form-code" class="text-[11px] font-bold text-slate-500 block mb-1">編號（工具/輔料可留空）</label>
+                        <input id="form-code" name="code" placeholder="XF-1 / 71.279" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label for="form-qty" class="text-[11px] font-bold text-slate-500 block mb-1">數量</label>
+                        <input id="form-qty" name="qty" type="number" value="1" min="0" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+                <div>
+                    <label for="form-name" class="text-[11px] font-bold text-slate-500 block mb-1">名稱*</label>
+                    <input id="form-name" name="name" required class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="form-color-family" class="text-[11px] font-bold text-slate-500 block mb-1">分類</label>
+                        <select id="form-color-family" name="colorFamily" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="灰">灰</option>
+                            <option value="白">白</option>
+                            <option value="黑">黑</option>
+                            <option value="土">土</option>
+                            <option value="棕">棕</option>
+                            <option value="紅">紅</option>
+                            <option value="橙">橙</option>
+                            <option value="黃">黃</option>
+                            <option value="綠">綠</option>
+                            <option value="藍">藍</option>
+                            <option value="金屬">金屬</option>
+                            <option value="舊">舊</option>
+                            <option value="透">透</option>
+                            <option value="清漆">清漆</option>
+                            <option value="底漆">底漆</option>
+                            <option value="P">P（底漆）</option>
+                            <option value="溶劑">溶劑</option>
+                            <option value="介質">介質</option>
+                            <option value="膠水">膠水</option>
+                            <option value="工具">工具</option>
+                            <option value="銀">銀</option>
+                            <option value="金">金</option>
+                            <option value="M">M（溶劑）</option>
+                            <option value="T">T（工具）</option>
+                            <option value="其他">其他</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="form-others" class="text-[11px] font-bold text-slate-500 block mb-1">其它色號</label>
+                        <input id="form-others" name="others" placeholder="例如：AK2103 / AV70.874" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+                <div>
+                    <label for="form-usage" class="text-[11px] font-bold text-slate-500 block mb-1">用途</label>
+                    <input id="form-usage" name="usage" placeholder="例如：USAF 越戰褐色" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label for="form-std-color" class="text-[11px] font-bold text-slate-500 block mb-1">標準色號（可多行，例如 FS37925 換行 RAL9016）</label>
+                    <textarea id="form-std-color" name="stdColor" rows="2" placeholder="FS36231" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-mono outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                </div>
+                <button type="submit" id="paint-form-submit-btn" class="w-full bg-blue-600 text-white py-3 rounded-xl font-black shadow hover:bg-blue-700 transition-all mt-2 active:scale-95">確定新增</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // ☁️ GitHub 倉庫連線設定（13 欄單一 paints.csv）
+        // ==========================================
+        const GITHUB_CONFIG = {
+            owner: 'wtl0523-code',
+            repo: 'My-Model-Paints',
+            filePath: 'paints.csv'
+        };
+
+        const CSV_HEADERS = [
+            '標準色', '廠牌', '系列', '編號', '名稱', '數量', '用途', '其它色號', '色系',
+            '標準色HEX', '標準色來源', '品牌HEX', '品牌來源'
+        ];
+
+        const STORAGE_KEY = 'model_paints_v2_13col';
+        const UNSYNCED_KEY = 'model_paints_v2_unsynced';
+        const GH_TOKEN_KEY = 'model_paints_gh_token'; // 沿用舊 Key，免重新輸入 Token
+
+        const ALLOWED_TAGS = new Set([
+            '白', '土', '棕', '黑', '灰', '金屬', '銀', '金', '紅', '橙', '黃', '綠', '藍',
+            '舊', '透', '清漆', '底漆', 'P', '溶劑', 'M', '介質', '膠水', '工具', 'T', '其他'
+        ]);
+
+        let paints = [];
+        let nextPaintId = 1;
+        let autoSyncTimer = null;
+        let isSyncing = false;
+        let pendingSync = false;
+        let pendingManual = false;
+        let hasUnsynced = localStorage.getItem(UNSYNCED_KEY) === '1';
+        let currentColorEdit = null; // { mode: 'brand'|'std', paintId, stdKey, label }
+
+        // 僅作為新增漆料、匯入舊版 9 欄 CSV 與「恢復預設」時的參考色庫（已去重）
+        const defaultColorCache = {
+            // [FS 色碼]
+            "FS34533": "#9db2a4", "FS34540": "#a1b897", "FS34554": "#a3bda8", "FS34558": "#a2bca6",
+            "FS34583": "#aebda4", "FS34666": "#a1b9a8", "FS34670": "#a5b9a4", "FS34872": "#cbd2c5",
+            "FS35042": "#242f3d", "FS35044": "#252b36", "FS35045": "#293240", "FS35050": "#1b335f",
+            "FS35052": "#293444", "FS35053": "#2c3846", "FS35056": "#2b394a", "FS35109": "#2b3a51",
+            "FS35115": "#2e4a6a", "FS35164": "#546676", "FS35177": "#5d7593", "FS35180": "#49688d",
+            "FS35182": "#486689", "FS35183": "#56718d", "FS35190": "#5d7892", "FS35100": "#1b3864",
+            "FS35193": "#627b91", "FS35237": "#7a848f", "FS35240": "#7e8c9a", "FS35250": "#7b8e9f",
+            "FS36231": "#777b7e", "FS36555": "#a2a6a8", "FS36550": "#a7aaab", "FS36586": "#a7acae",
+            "FS36596": "#b1b5b5", "FS36622": "#b5b6b3", "FS36628": "#b9bbbd", "FS36642": "#bbbcbd",
+            "FS37030": "#2b2723", "FS37031": "#2a2c2b", "FS37038": "#1e1e1e", "FS37043": "#2d2e2e",
+            "FS37056": "#2f2e2e", "FS37100": "#5d5964", "FS37142": "#84878a", "FS37144": "#878a8e",
+            "FS37150": "#888d90", "FS37128": "#787a7e", "FS37200": "#9da0a3", "FS37722": "#d8d8d4",
+            "FS37769": "#dedad4", "FS37776": "#e0ddd9", "FS37855": "#ebe3d4", "FS37875": "#f2f4f4",
+            "FS37886": "#e6e5dd", "FS37925": "#ffffff", "FS38903": "#e0dbce", "FS38913": "#d7d1c3",
+            "FS26231": "#777b7e", "FS26373": "#bac0c5", "FS36118": "#4c5359", "FS36440": "#b5b8b8",
+            "FS36495": "#d2d4d6", "FS34098": "#475249", "FS35095": "#425c78", "FS30219": "#a88366",
+            "FS34102": "#515f43", "FS34079": "#3c4035", "FS34227": "#799071", "FS34092": "#38433c",
+            "FS36081": "#42474a", "FS36270": "#8b8f94", "FS36375": "#a6adb5", "FS36320": "#91989f",
+            "FS36473": "#bfc5c7", "FS36463": "#bcc2c6", "FS36293": "#c2c3c3", "FS34086": "#4a4a44",
+
+            // [Vallejo - Model Color (70.xxx)]
+            "Vallejo-70.790": "#E3E6E8", "Vallejo-70.800": "#596167", "Vallejo-70.801": "#A28345",
+            "Vallejo-70.802": "#E0C8A0", "Vallejo-70.803": "#D1888F", "Vallejo-70.804": "#CC4648",
+            "Vallejo-70.805": "#CC6C3F", "Vallejo-70.806": "#E6D76D", "Vallejo-70.807": "#2E587F",
+            "Vallejo-70.808": "#5A9E85", "Vallejo-70.809": "#355776", "Vallejo-70.810": "#633B76",
+            "Vallejo-70.811": "#433B77", "Vallejo-70.812": "#BD4F5D", "Vallejo-70.814": "#87322F",
+            "Vallejo-70.815": "#E8B499", "Vallejo-70.816": "#4B8FB2", "Vallejo-70.817": "#B93231",
+            "Vallejo-70.818": "#863630", "Vallejo-70.819": "#DAC5AB", "Vallejo-70.820": "#EAE8D8",
+            "Vallejo-70.821": "#CAB68E", "Vallejo-70.822": "#3B3330", "Vallejo-70.823": "#4B5745",
+            "Vallejo-70.824": "#DD9144", "Vallejo-70.825": "#D0A481", "Vallejo-70.826": "#755541",
+            "Vallejo-70.827": "#A12526", "Vallejo-70.828": "#78654C", "Vallejo-70.829": "#952D2B",
+            "Vallejo-70.830": "#5A6749", "Vallejo-70.831": "#63605C", "Vallejo-70.832": "#627848",
+            "Vallejo-70.833": "#6E8148", "Vallejo-70.834": "#B99F7B", "Vallejo-70.835": "#DEA282",
+            "Vallejo-70.836": "#8B8C8A", "Vallejo-70.837": "#D8C5B3", "Vallejo-70.838": "#3B7A5C",
+            "Vallejo-70.839": "#3F464C", "Vallejo-70.840": "#9BCFCF", "Vallejo-70.841": "#477AA3",
+            "Vallejo-70.842": "#E8F5F5", "Vallejo-70.843": "#B18F6A", "Vallejo-70.844": "#4E708C",
+            "Vallejo-70.845": "#D2C3B2", "Vallejo-70.846": "#6F5B4A", "Vallejo-70.847": "#A38D6C",
+            "Vallejo-70.850": "#596155", "Vallejo-70.851": "#EF8734", "Vallejo-70.852": "#484F4E",
+            "Vallejo-70.853": "#E9F0F1", "Vallejo-70.854": "#675B48", "Vallejo-70.855": "#343C3A",
+            "Vallejo-70.856": "#AA9A78", "Vallejo-70.857": "#716346", "Vallejo-70.858": "#DCE0CA",
+            "Vallejo-70.859": "#3B2E2A", "Vallejo-70.860": "#C7A685", "Vallejo-70.861": "#1E1E1E",
+            "Vallejo-70.862": "#3A3F44", "Vallejo-70.863": "#454749", "Vallejo-70.864": "#878C8F",
+            "Vallejo-70.865": "#6B7075", "Vallejo-70.866": "#616A65", "Vallejo-70.867": "#576167",
+            "Vallejo-70.868": "#4A5752", "Vallejo-70.869": "#4A5257", "Vallejo-70.870": "#6D7479",
+            "Vallejo-70.871": "#4C3C35", "Vallejo-70.872": "#453A34", "Vallejo-70.873": "#605649",
+            "Vallejo-70.874": "#6F5A46", "Vallejo-70.875": "#7C5C43", "Vallejo-70.876": "#685343",
+            "Vallejo-70.877": "#887455", "Vallejo-70.878": "#A48F68", "Vallejo-70.879": "#66543D",
+            "Vallejo-70.880": "#7C7764", "Vallejo-70.881": "#6D7253", "Vallejo-70.882": "#7D7551",
+            "Vallejo-70.883": "#8B917E", "Vallejo-70.884": "#8C897A", "Vallejo-70.885": "#919B88",
+            "Vallejo-70.886": "#7A7F75", "Vallejo-70.887": "#5E5C49", "Vallejo-70.888": "#6B6F61",
+            "Vallejo-70.889": "#5E5340", "Vallejo-70.890": "#495841", "Vallejo-70.891": "#3D503E",
+            "Vallejo-70.892": "#5E5F43", "Vallejo-70.893": "#3C4838", "Vallejo-70.894": "#4E5741",
+            "Vallejo-70.895": "#495540", "Vallejo-70.896": "#3D4B3E", "Vallejo-70.897": "#414C38",
+            "Vallejo-70.898": "#283446", "Vallejo-70.899": "#2F3A4C", "Vallejo-70.900": "#34475D",
+            "Vallejo-70.901": "#496F95", "Vallejo-70.902": "#698AB0", "Vallejo-70.903": "#547291",
+            "Vallejo-70.904": "#6B7B8D", "Vallejo-70.905": "#8CA0B5", "Vallejo-70.906": "#6383AA",
+            "Vallejo-70.907": "#89AACD", "Vallejo-70.908": "#A3262A", "Vallejo-70.909": "#C9392D",
+            "Vallejo-70.910": "#E45A35", "Vallejo-70.911": "#EE7732", "Vallejo-70.912": "#E0954C",
+            "Vallejo-70.913": "#DFB85C", "Vallejo-70.914": "#CEAA5D", "Vallejo-70.915": "#E5B722",
+            "Vallejo-70.916": "#D5B875", "Vallejo-70.917": "#D4C5A9", "Vallejo-70.918": "#E0D5B6",
+            "Vallejo-70.919": "#FFFFFF", "Vallejo-70.920": "#4F5B4A", "Vallejo-70.921": "#555447",
+            "Vallejo-70.922": "#536144", "Vallejo-70.923": "#71705D", "Vallejo-70.924": "#515949",
+            "Vallejo-70.925": "#295390", "Vallejo-70.926": "#AB2024", "Vallejo-70.927": "#AF8C6C",
+            "Vallejo-70.928": "#E6CCB5", "Vallejo-70.929": "#B28266", "Vallejo-70.930": "#1F2A40",
+            "Vallejo-70.934": "#F3F3F3", "Vallejo-70.939": "#3B2C24", "Vallejo-70.940": "#6E543E",
+            "Vallejo-70.941": "#5E4A3A", "Vallejo-70.942": "#768C62", "Vallejo-70.943": "#5E666A",
+            "Vallejo-70.947": "#BA3735", "Vallejo-70.950": "#1E1E1E", "Vallejo-70.951": "#F5F5F5",
+            "Vallejo-70.952": "#EADE64", "Vallejo-70.953": "#EED261", "Vallejo-70.954": "#A2CA64",
+            "Vallejo-70.955": "#E8B499", "Vallejo-70.956": "#E28B3B", "Vallejo-70.957": "#BF3337",
+            "Vallejo-70.958": "#DA7B82", "Vallejo-70.959": "#6D4173", "Vallejo-70.960": "#3B7D98",
+            "Vallejo-70.961": "#619DCA", "Vallejo-70.962": "#3B5E82", "Vallejo-70.963": "#3B5E8D",
+            "Vallejo-70.964": "#2D4472", "Vallejo-70.965": "#273A5A", "Vallejo-70.966": "#327063",
+            "Vallejo-70.967": "#49553A", "Vallejo-70.968": "#325E3F", "Vallejo-70.969": "#418F49",
+            "Vallejo-70.970": "#2D6C3A", "Vallejo-70.971": "#6E886A", "Vallejo-70.972": "#7A9C84",
+            "Vallejo-70.973": "#8FB29B", "Vallejo-70.974": "#4E6A41", "Vallejo-70.975": "#4E6547",
+            "Vallejo-70.976": "#A9986B", "Vallejo-70.977": "#E5C881", "Vallejo-70.978": "#CB9F44",
+            "Vallejo-70.979": "#44593C", "Vallejo-70.980": "#2E3D33", "Vallejo-70.981": "#694A37",
+            "Vallejo-70.982": "#5C392D", "Vallejo-70.983": "#4D3C31", "Vallejo-70.984": "#4B3327",
+            "Vallejo-70.985": "#462A24", "Vallejo-70.986": "#624E3F", "Vallejo-70.987": "#766356",
+            "Vallejo-70.988": "#816E56", "Vallejo-70.989": "#9A9997", "Vallejo-70.990": "#AFB5B5",
+            "Vallejo-70.991": "#6E7376", "Vallejo-70.992": "#82878B", "Vallejo-70.993": "#CED1D3",
+            "Vallejo-70.994": "#494C4F", "Vallejo-70.995": "#3C4042", "Vallejo-70.996": "#C6AA68",
+            "Vallejo-70.997": "#C0C0C0", "Vallejo-70.998": "#AA885E", "Vallejo-70.999": "#C78D57",
+
+            // [Vallejo - Model Air (71.xxx)]（已移除與輔助用品重複的 71.261 / 71.262）
+            "Vallejo-71.001": "#FFFFFF", "Vallejo-71.002": "#FAD200", "Vallejo-71.003": "#C7252A",
+            "Vallejo-71.004": "#243E7A", "Vallejo-71.005": "#486178", "Vallejo-71.006": "#A7C177",
+            "Vallejo-71.007": "#5B7443", "Vallejo-71.008": "#7D93A9", "Vallejo-71.009": "#8E9E8D",
+            "Vallejo-71.010": "#4B5A42", "Vallejo-71.011": "#3D4A31", "Vallejo-71.012": "#445642",
+            "Vallejo-71.013": "#4E5A42", "Vallejo-71.014": "#546652", "Vallejo-71.015": "#4C5A44",
+            "Vallejo-71.016": "#3D4632", "Vallejo-71.017": "#3D5039", "Vallejo-71.018": "#2E4034",
+            "Vallejo-71.019": "#314A36", "Vallejo-71.020": "#45563E", "Vallejo-71.021": "#40513F",
+            "Vallejo-71.022": "#5A6D51", "Vallejo-71.023": "#717A57", "Vallejo-71.024": "#8B8766",
+            "Vallejo-71.025": "#9F8A58", "Vallejo-71.026": "#584A3B", "Vallejo-71.027": "#9A7B51",
+            "Vallejo-71.028": "#CBB78D", "Vallejo-71.029": "#624B35", "Vallejo-71.030": "#625041",
+            "Vallejo-71.031": "#847661", "Vallejo-71.032": "#6E5336", "Vallejo-71.033": "#C2AF76",
+            "Vallejo-71.034": "#C7AF8A", "Vallejo-71.035": "#574639", "Vallejo-71.036": "#553A30",
+            "Vallejo-71.037": "#7D614A", "Vallejo-71.038": "#846243", "Vallejo-71.039": "#634739",
+            "Vallejo-71.040": "#4B3E36", "Vallejo-71.041": "#5C4A3F", "Vallejo-71.042": "#443C37",
+            "Vallejo-71.043": "#51533E", "Vallejo-71.044": "#909485", "Vallejo-71.045": "#9A9991",
+            "Vallejo-71.046": "#99A1A1", "Vallejo-71.047": "#7E8588", "Vallejo-71.048": "#60666A",
+            "Vallejo-71.049": "#6B7277", "Vallejo-71.050": "#828D95", "Vallejo-71.051": "#6C7377",
+            "Vallejo-71.052": "#4E565C", "Vallejo-71.053": "#464D50", "Vallejo-71.054": "#363E48",
+            "Vallejo-71.055": "#43494D", "Vallejo-71.056": "#43484C", "Vallejo-71.057": "#1D1F20",
+            "Vallejo-71.062": "#C4C5C7", "Vallejo-71.063": "#C1C6CA", "Vallejo-71.064": "#BCC2C6",
+            "Vallejo-71.065": "#87929A", "Vallejo-71.066": "#C8B98B", "Vallejo-71.067": "#C23E30",
+            "Vallejo-71.068": "#C86A4C", "Vallejo-71.069": "#A54437", "Vallejo-71.070": "#852425",
+            "Vallejo-71.071": "#2A3A5D", "Vallejo-71.072": "#494E55", "Vallejo-71.073": "#3E4346",
+            "Vallejo-71.074": "#7A786A", "Vallejo-71.075": "#BEA884", "Vallejo-71.076": "#D5BC9D",
+            "Vallejo-71.077": "#463F33", "Vallejo-71.078": "#EBD871", "Vallejo-71.079": "#A08453",
+            "Vallejo-71.080": "#7C553B", "Vallejo-71.081": "#A87A4F", "Vallejo-71.082": "#E34937",
+            "Vallejo-71.083": "#C95337", "Vallejo-71.084": "#CA4630", "Vallejo-71.085": "#9C2623",
+            "Vallejo-71.086": "#BB302E", "Vallejo-71.087": "#2B406A", "Vallejo-71.088": "#3A557A",
+            "Vallejo-71.089": "#668BB2", "Vallejo-71.090": "#3C5E8D", "Vallejo-71.091": "#375486",
+            "Vallejo-71.092": "#475641", "Vallejo-71.093": "#576B4F", "Vallejo-71.094": "#68845B",
+            "Vallejo-71.095": "#719266", "Vallejo-71.096": "#46503A", "Vallejo-71.097": "#636E5D",
+            "Vallejo-71.101": "#8699AE", "Vallejo-71.102": "#A82924", "Vallejo-71.103": "#667D94",
+            "Vallejo-71.104": "#4C6B4B", "Vallejo-71.105": "#6B5C49", "Vallejo-71.106": "#677B8A",
+            "Vallejo-71.107": "#E4CF7E", "Vallejo-71.108": "#5B7999", "Vallejo-71.109": "#95A998",
+            "Vallejo-71.110": "#5A5D62", "Vallejo-71.111": "#768C9E", "Vallejo-71.112": "#7D7B67",
+            "Vallejo-71.113": "#2E3B4B", "Vallejo-71.114": "#8B867C", "Vallejo-71.115": "#79848C",
+            "Vallejo-71.116": "#66727D", "Vallejo-71.117": "#594F42", "Vallejo-71.118": "#868D93",
+            "Vallejo-71.119": "#F3EEDA", "Vallejo-71.120": "#72787E", "Vallejo-71.121": "#A2A6A6",
+            "Vallejo-71.122": "#928E7A", "Vallejo-71.123": "#44494C", "Vallejo-71.124": "#4F6A46",
+            "Vallejo-71.125": "#775743", "Vallejo-71.126": "#5E5848", "Vallejo-71.128": "#788795",
+            "Vallejo-71.137": "#6E8166", "Vallejo-71.138": "#BC8F53", "Vallejo-71.139": "#353934",
+            "Vallejo-71.244": "#DFCBA5", "Vallejo-71.245": "#66675E", "Vallejo-71.246": "#756348",
+            "Vallejo-71.247": "#A49971", "Vallejo-71.248": "#5C5040", "Vallejo-71.249": "#655644",
+            "Vallejo-71.250": "#856D47", "Vallejo-71.251": "#1E2225", "Vallejo-71.255": "#7DA5B3",
+            "Vallejo-71.256": "#538292", "Vallejo-71.257": "#77909C", "Vallejo-71.258": "#79878E",
+            "Vallejo-71.259": "#8F9AA3", "Vallejo-71.260": "#9CA5AC",
+            "Vallejo-71.263": "#3B4850", "Vallejo-71.264": "#6C665C",
+            "Vallejo-71.265": "#54594C", "Vallejo-71.266": "#3F483E", "Vallejo-71.267": "#676F6D",
+            "Vallejo-71.268": "#4A5250", "Vallejo-71.269": "#D13532", "Vallejo-71.270": "#DFD3B1",
+            "Vallejo-71.271": "#484D4F", "Vallejo-71.273": "#3C4B58", "Vallejo-71.274": "#677682",
+            "Vallejo-71.275": "#A4B3C0", "Vallejo-71.277": "#6C7278", "Vallejo-71.279": "#F1F2F3",
+            "Vallejo-71.285": "#3D4833", "Vallejo-71.286": "#505842", "Vallejo-71.287": "#464C42",
+            "Vallejo-71.288": "#283446", "Vallejo-71.289": "#364654", "Vallejo-71.290": "#6D543F",
+            "Vallejo-71.291": "#7F796C", "Vallejo-71.292": "#8C8877", "Vallejo-71.293": "#ABA692",
+            "Vallejo-71.294": "#3B4E3C", "Vallejo-71.296": "#384758", "Vallejo-71.298": "#76868C",
+            "Vallejo-71.299": "#576A7F", "Vallejo-71.300": "#6D5F46", "Vallejo-71.301": "#947657",
+            "Vallejo-71.302": "#9E7843", "Vallejo-71.303": "#B58F54", "Vallejo-71.304": "#A88E64",
+            "Vallejo-71.305": "#6B5D4E", "Vallejo-71.306": "#62738B", "Vallejo-71.307": "#A4ABB5",
+            "Vallejo-71.308": "#788796", "Vallejo-71.309": "#2E3A47", "Vallejo-71.310": "#A93E3A",
+            "Vallejo-71.311": "#762D2C", "Vallejo-71.312": "#BF9962", "Vallejo-71.313": "#444641",
+            "Vallejo-71.315": "#2A2B2E", "Vallejo-71.316": "#2C3848", "Vallejo-71.317": "#717A86",
+            "Vallejo-71.318": "#868C92", "Vallejo-71.321": "#7D8D77", "Vallejo-71.323": "#A38C68",
+            "Vallejo-71.324": "#4D5943", "Vallejo-71.327": "#716B52", "Vallejo-71.329": "#536852",
+            "Vallejo-71.330": "#495A48", "Vallejo-71.331": "#227568", "Vallejo-71.332": "#6C523F",
+            "Vallejo-71.333": "#AFA382", "Vallejo-71.334": "#969680", "Vallejo-71.335": "#5C6A5D",
+            "Vallejo-71.336": "#70736C", "Vallejo-71.338": "#687373", "Vallejo-71.340": "#96A297",
+            "Vallejo-71.341": "#505E4F", "Vallejo-71.342": "#8AB4CA", "Vallejo-71.343": "#5E584A",
+            "Vallejo-71.344": "#544A41", "Vallejo-71.345": "#91918B", "Vallejo-71.346": "#626562",
+            "Vallejo-71.347": "#7A786C", "Vallejo-71.348": "#4B4D49", "Vallejo-71.400": "#6B88A8",
+
+            // [Vallejo - 溶劑、底漆、輔助用品]
+            "Vallejo-70.510": "#FAFAFA", "Vallejo-70.520": "#F4F4F4", "Vallejo-70.522": "#F4F4F4",
+            "Vallejo-70.600": "#FFFFFF", "Vallejo-70.601": "#808080", "Vallejo-70.602": "#1E1E1E",
+            "Vallejo-70.603": "#44494C", "Vallejo-70.604": "#9F8A58", "Vallejo-71.161": "#F1F5F9",
+            "Vallejo-71.199": "#F1F5F9", "Vallejo-71.261": "#F1F5F9", "Vallejo-71.262": "#F1F5F9",
+            "Vallejo-71.361": "#F1F5F9", "Vallejo-71.362": "#F1F5F9", "Vallejo-71.562": "#F1F5F9",
+            "Vallejo-76.550": "#F1F5F9", "Vallejo-77.660": "#0A0A0A",
+
+            // [Ammo by Mig]
+            "Ammo-A.MIG-202": "#755541", "Ammo-A.MIG-203": "#3c4632", "Ammo-A.MIG-210": "#799071",
+            "Ammo-A.MIG-242": "#e0dfd6", "Ammo-A.MIG-243": "#38433c", "Ammo-A.MIG-244": "#515f43",
+            "Ammo-A.MIG-046": "#1e1e1e", "Ammo-A.MIG-047": "#ffffff", "Ammo-A.MIG-048": "#fcd511",
+
+            // [Tamiya]
+            "Tamiya-XF-1": "#1e1e1e", "Tamiya-XF-2": "#f5f5f5", "Tamiya-XF-16": "#c0c0c0",
+            "Tamiya-XF-52": "#71523c", "Tamiya-XF-56": "#808080", "Tamiya-XF-63": "#44494c",
+            "Tamiya-XF-84": "#525252", "Tamiya-XF-85": "#2f2f2f",
+
+            // [Modo]
+            "Modo-A-001": "#ffffff", "Modo-A-002": "#1e1e1e", "Modo-A-003": "#ff0000",
+            "Modo-A-004": "#0000ff", "Modo-A-005": "#ffd700", "Modo-AK11": "#cbd5e1",
+
+            // [9527]
+            "9527-P-04": "#000000"
+        };
+
+        // ==========================================
+        // 🛠️ 安全與字串處理工具
+        // ==========================================
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function sanitizeInlineText(str) {
+            const s = String(str ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+            if (!/[\x0b\f]/.test(s)) return s.trim();
+            return s.split(/[\x0b\f]+/).map(part => part.trim()).filter(Boolean).join(' / ');
+        }
+
+        function normalizeStdColorRaw(raw) {
+            return String(raw ?? '')
+                .replace(/\r\n/g, '\n')
+                .replace(/\r/g, '\n')
+                .replace(/[\x0b\f]+/g, '\n')
+                .replace(/\n+\s*\//g, '/')
+                .split('\n')
+                .map(line => line.trim())
+                .filter(Boolean)
+                .join('\n');
+        }
+
+        function parseStdColorInfo(raw) {
+            const normalized = normalizeStdColorRaw(raw);
+            if (!normalized) return { primaryKey: '', extras: [], label: 'STD' };
+            const tokens = normalized.split('\n').map(s => s.replace(/\s+/g, '').toUpperCase()).filter(Boolean);
+            if (tokens.length === 0) return { primaryKey: '', extras: [], label: 'STD' };
+            const primaryKey = tokens[0];
+            let label = 'STD';
+            if (primaryKey.startsWith('FS')) label = 'FS';
+            else if (primaryKey.startsWith('RAL')) label = 'RAL';
+            else if (primaryKey.startsWith('RLM')) label = 'RLM';
+            else if (primaryKey.startsWith('BS')) label = 'BS';
+            else if (primaryKey.startsWith('ANA')) label = 'ANA';
+            return { primaryKey, extras: tokens.slice(1), label };
+        }
+
+        function normalizeHex(raw) {
+            if (!raw) return '';
+            let s = String(raw).trim().replace(/^#/, '');
+            if (/^[0-9a-fA-F]{3}$/.test(s)) {
+                s = s.split('').map(c => c + c).join('');
+            }
+            if (/^[0-9a-fA-F]{6}$/.test(s)) {
+                return '#' + s.toLowerCase();
+            }
+            return '';
+        }
+
+        function getTagClass(family) {
+            return ALLOWED_TAGS.has(family) ? `tag-${family}` : 'tag-default';
+        }
+
+        function utf8ToBase64(str) {
+            const bytes = new TextEncoder().encode(str);
+            let binary = '';
+            const chunkSize = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunkSize) {
+                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+            }
+            return btoa(binary);
+        }
+
+        function base64ToUtf8(b64) {
+            const binary = atob(b64.replace(/\s/g, ''));
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+            return new TextDecoder('utf-8').decode(bytes);
+        }
+
+        function getToken() {
+            return (localStorage.getItem(GH_TOKEN_KEY) || '').trim();
+        }
+
+        function setUnsynced(flag) {
+            hasUnsynced = !!flag;
+            if (hasUnsynced) localStorage.setItem(UNSYNCED_KEY, '1');
+            else localStorage.removeItem(UNSYNCED_KEY);
+        }
+
+        function setSyncStatus(text, type = 'neutral') {
+            const el = document.getElementById('sync-status');
+            if (!el) return;
+            el.textContent = text;
+            const styles = {
+                neutral: 'bg-slate-200/80 text-slate-600',
+                loading: 'bg-blue-100 text-blue-700',
+                pending: 'bg-amber-100 text-amber-800',
+                success: 'bg-emerald-100 text-emerald-800',
+                error: 'bg-red-100 text-red-700'
+            };
+            el.className = `text-[11px] font-bold px-2.5 py-1.5 rounded-lg transition-colors whitespace-nowrap ${styles[type] || styles.neutral}`;
+        }
+
+        function updateHeaderSyncButton() {
+            const btn = document.getElementById('header-sync-btn');
+            if (!btn) return;
+            if (getToken()) {
+                btn.textContent = '☁️ 立即儲存';
+                btn.className = 'px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-sm hover:bg-emerald-700 active:scale-95 transition-all whitespace-nowrap';
+            } else {
+                btn.textContent = '🔑 設定同步';
+                btn.className = 'px-3 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-black shadow-sm hover:bg-amber-600 active:scale-95 transition-all whitespace-nowrap';
+            }
+        }
+
+        function handleHeaderSyncClick() {
+            if (!getToken()) {
+                toggleDrawer();
+                setTimeout(() => document.getElementById('github-token-input').focus(), 320);
+            } else {
+                syncToGitHub(true);
+            }
+        }
+
+        function saveGitHubToken() {
+            const val = document.getElementById('github-token-input').value.trim();
+            if (!val) {
+                localStorage.removeItem(GH_TOKEN_KEY);
+                updateHeaderSyncButton();
+                setSyncStatus('🔒 未設 Token（唯讀）', 'neutral');
+                alert('已清除本機儲存的 GitHub Token。');
+                return;
+            }
+            localStorage.setItem(GH_TOKEN_KEY, val);
+            updateHeaderSyncButton();
+            if (hasUnsynced && paints.length > 0) {
+                if (confirm('Token 已儲存！\n偵測到本機尚有未同步的修改，是否立即「寫入雲端」？（按「取消」則改為從雲端重新讀取）')) {
+                    syncToGitHub(true);
+                } else {
+                    loadFromGitHub(true);
+                }
+            } else {
+                alert('Token 已安全儲存在此裝置！正在為您讀取雲端 paints.csv...');
+                loadFromGitHub(true);
+            }
+        }
+
+        // ==========================================
+        // 📄 13 欄 CSV 解析與產生（相容舊版 9 欄）
+        // ==========================================
+        function parseCSV(text) {
+            const cleanText = String(text || '').replace(/^\uFEFF/, '');
+            const result = [];
+            let row = [];
+            let cell = '';
+            let inQuotes = false;
+
+            for (let i = 0; i < cleanText.length; i++) {
+                const char = cleanText[i];
+                const next = cleanText[i + 1];
+                if (inQuotes) {
+                    if (char === '"' && next === '"') { cell += '"'; i++; }
+                    else if (char === '"') { inQuotes = false; }
+                    else { cell += char; }
+                } else {
+                    if (char === '"') { inQuotes = true; }
+                    else if (char === ',') { row.push(cell); cell = ''; }
+                    else if (char === '\n' || char === '\r') {
+                        row.push(cell);
+                        if (row.some(c => c.trim() !== '')) result.push(row);
+                        row = [];
+                        cell = '';
+                        if (char === '\r' && next === '\n') i++;
+                    } else {
+                        cell += char;
+                    }
+                }
+            }
+            if (cell !== '' || row.length > 0) {
+                row.push(cell);
+                if (row.some(c => c.trim() !== '')) result.push(row);
+            }
+            return result;
+        }
+
+        function rowsToPaints(rows) {
+            if (!rows || rows.length === 0) return [];
+            const firstRow = rows[0].map(c => c.replace(/^\uFEFF/, '').trim());
+            const looksLikeHeader = firstRow.includes('廠牌') || firstRow.includes('編號') || firstRow.includes('名稱');
+
+            const findCol = (names, fallback) => {
+                if (!looksLikeHeader) return fallback;
+                for (const name of names) {
+                    const idx = firstRow.findIndex(h => h.toLowerCase() === name.toLowerCase());
+                    if (idx !== -1) return idx;
+                }
+                return -1;
+            };
+
+            const colIdx = {
+                stdColor: findCol(['標準色'], 0),
+                brand: findCol(['廠牌'], 1),
+                series: findCol(['系列'], 2),
+                code: findCol(['編號'], 3),
+                name: findCol(['名稱'], 4),
+                qty: findCol(['數量'], 5),
+                usage: findCol(['用途'], 6),
+                others: findCol(['其它色號', '其他色號'], 7),
+                colorFamily: findCol(['色系'], 8),
+                stdHex: findCol(['標準色HEX', '標準色hex'], -1),
+                stdHexSource: findCol(['標準色來源'], -1),
+                brandHex: findCol(['品牌HEX', '品牌hex'], -1),
+                brandHexSource: findCol(['品牌來源'], -1)
+            };
+
+            const hasHexColumns = colIdx.stdHex !== -1 || colIdx.brandHex !== -1;
+            const dataRows = looksLikeHeader ? rows.slice(1) : rows;
+
+            let idCounter = 1;
+            const loaded = [];
+            for (const cols of dataRows) {
+                const get = (idx) => (idx >= 0 && idx < cols.length ? cols[idx] : '');
+                const stdColor = normalizeStdColorRaw(get(colIdx.stdColor));
+                const brand = sanitizeInlineText(get(colIdx.brand)) || '未知';
+                const series = sanitizeInlineText(get(colIdx.series));
+                const code = sanitizeInlineText(get(colIdx.code));
+                const name = sanitizeInlineText(get(colIdx.name));
+                const qtyRaw = parseInt(sanitizeInlineText(get(colIdx.qty)), 10);
+                const qty = Number.isFinite(qtyRaw) && qtyRaw >= 0 ? qtyRaw : 0;
+                const usage = sanitizeInlineText(get(colIdx.usage));
+                const others = sanitizeInlineText(get(colIdx.others));
+                const colorFamily = sanitizeInlineText(get(colIdx.colorFamily)) || '其他';
+
+                if (!code && !name && brand === '未知') continue;
+
+                let stdHex = normalizeHex(get(colIdx.stdHex));
+                let stdHexSource = sanitizeInlineText(get(colIdx.stdHexSource));
+                let brandHex = normalizeHex(get(colIdx.brandHex));
+                let brandHexSource = sanitizeInlineText(get(colIdx.brandHexSource));
+
+                // 僅在匯入舊版 9 欄 CSV 時才自動由 defaultColorCache 補預設色
+                if (!hasHexColumns) {
+                    const { primaryKey } = parseStdColorInfo(stdColor);
+                    if (primaryKey && defaultColorCache[primaryKey]) {
+                        stdHex = normalizeHex(defaultColorCache[primaryKey]);
+                        stdHexSource = 'index_default';
+                    }
+                    const bk = `${brand}-${code}`;
+                    if (code && defaultColorCache[bk]) {
+                        brandHex = normalizeHex(defaultColorCache[bk]);
+                        brandHexSource = 'index_default';
+                    }
+                } else {
+                    if (!stdHex) stdHexSource = '';
+                    if (!brandHex) brandHexSource = '';
+                }
+
+                loaded.push({
+                    id: idCounter++,
+                    stdColor,
+                    brand,
+                    series,
+                    code,
+                    name,
+                    qty,
+                    usage,
+                    others,
+                    colorFamily,
+                    stdHex,
+                    stdHexSource,
+                    brandHex,
+                    brandHexSource
+                });
+            }
+            nextPaintId = idCounter;
+            return loaded;
+        }
+
+        function csvCell(val) {
+            const s = String(val ?? '')
+                .replace(/\r\n/g, '\n')
+                .replace(/\r/g, '\n')
+                .replace(/[\x0b\f]+/g, ' / ');
+            if (/[",\n]/.test(s)) {
+                return `"${s.replace(/"/g, '""')}"`;
+            }
+            return s;
+        }
+
+        function buildCSVContent() {
+            const header = CSV_HEADERS.join(',');
+            const body = paints.map(p => [
+                normalizeStdColorRaw(p.stdColor),
+                sanitizeInlineText(p.brand),
+                sanitizeInlineText(p.series),
+                sanitizeInlineText(p.code),
+                sanitizeInlineText(p.name),
+                Number.isFinite(p.qty) && p.qty >= 0 ? p.qty : 0,
+                sanitizeInlineText(p.usage),
+                sanitizeInlineText(p.others),
+                sanitizeInlineText(p.colorFamily) || '其他',
+                normalizeHex(p.stdHex),
+                p.stdHex ? sanitizeInlineText(p.stdHexSource) : '',
+                normalizeHex(p.brandHex),
+                p.brandHex ? sanitizeInlineText(p.brandHexSource) : ''
+            ].map(csvCell).join(',')).join('\n');
+            return '\ufeff' + header + (body ? '\n' + body : '');
+        }
+
+        // ==========================================
+        // ☁️ GitHub API 讀寫（單檔 paints.csv + 衝突自動重試）
+        // ==========================================
+        function explainGitHubError(status, fallbackMsg) {
+            if (status === 401) return 'Token 無效或已過期（401），請重新貼入。';
+            if (status === 403) return '權限不足或 API 次數達上限（403），請確認 Token 已開啟 Contents 讀寫權限。';
+            if (status === 404) return '找不到 paints.csv（404），若是私人倉庫請先設定 Token。';
+            if (status === 409) return '雲端檔案同時被其他裝置修改（409 衝突），請重新讀取後再試。';
+            return fallbackMsg || `HTTP ${status}`;
+        }
+
+        async function fetchGitHubCSV(token) {
+            if (token) {
+                const apiUrl = `https://api.github.com/repos/${GITHUB_CONFIG.owner}/${GITHUB_CONFIG.repo}/contents/${GITHUB_CONFIG.filePath}`;
+                const res = await fetch(apiUrl, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/vnd.github+json'
+                    },
+                    cache: 'no-store'
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    return { ok: true, status: 200, text: base64ToUtf8(data.content) };
+                }
+                return { ok: false, status: res.status, text: null };
+            }
+            const rawUrl = `./${GITHUB_CONFIG.filePath}?t=${Date.now()}`;
+            const res = await fetch(rawUrl, { cache: 'no-store' });
+            if (res.ok) {
+                return { ok: true, status: 200, text: await res.text() };
+            }
+            return { ok: false, status: res.status, text: null };
+        }
+
+        async function putGitHubCSV(contentText, commitMsg, token, retryOnConflict = true) {
+            const apiUrl = `https://api.github.com/repos/${GITHUB_CONFIG.owner}/${GITHUB_CONFIG.repo}/contents/${GITHUB_CONFIG.filePath}`;
+            let fileSha = null;
+
+            const getRes = await fetch(apiUrl, {
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Accept': 'application/vnd.github+json'
+                },
+                cache: 'no-store'
+            });
+
+            if (getRes.ok) {
+                const info = await getRes.json();
+                fileSha = info.sha;
+            } else if (getRes.status !== 404) {
+                throw new Error(explainGitHubError(getRes.status));
+            }
+
+            const payload = {
+                message: commitMsg,
+                content: utf8ToBase64(contentText)
+            };
+            if (fileSha) payload.sha = fileSha;
+
+            const putRes = await fetch(apiUrl, {
+                method: 'PUT',
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Accept': 'application/vnd.github+json',
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(payload)
+            });
+
+            if (putRes.status === 409 && retryOnConflict) {
+                return putGitHubCSV(contentText, commitMsg, token, false);
+            }
+
+            if (!putRes.ok) {
+                const errData = await putRes.json().catch(() => ({}));
+                throw new Error(explainGitHubError(putRes.status, errData.message));
+            }
+        }
+
+        async function loadFromGitHub(isManual = false) {
+            if (isManual && hasUnsynced && paints.length > 0) {
+                if (!confirm('本機尚有未寫入雲端的修改，重新讀取將覆蓋本機資料。確定繼續？')) return;
+            }
+            if (!isManual && hasUnsynced && paints.length > 0) {
+                setSyncStatus('🟡 本機有未同步修改', 'pending');
+                return;
+            }
+
+            const token = getToken();
+            setSyncStatus('🔄 讀取雲端中...', 'loading');
+
+            try {
+                const res = await fetchGitHubCSV(token);
+                if (res.ok && res.text) {
+                    const rows = parseCSV(res.text);
+                    const loaded = rowsToPaints(rows);
+                    if (loaded.length > 0) {
+                        paints = loaded;
+                        setUnsynced(false);
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(paints));
+                        refreshUI();
+                        const bottles = paints.reduce((sum, p) => sum + (p.qty || 0), 0);
+                        setSyncStatus(
+                            token ? `☁️ 已同步 (${paints.length}項/${bottles}瓶)` : `👁️ 雲端唯讀 (${paints.length}項)`,
+                            token ? 'success' : 'neutral'
+                        );
+                        if (isManual) {
+                            closeDrawer();
+                            alert(`已從 GitHub 載入最新 paints.csv，共 ${paints.length} 筆品項（${bottles} 瓶）！`);
+                        }
+                    } else {
+                        setSyncStatus('⚠️ 雲端檔案為空', 'pending');
+                    }
+                } else if (res.status === 401 || res.status === 403) {
+                    setSyncStatus(res.status === 401 ? '❌ Token 無效' : '❌ 權限不足', 'error');
+                    if (isManual) alert(explainGitHubError(res.status));
+                } else if (res.status === 404) {
+                    setSyncStatus('⚠️ 雲端尚無 paints.csv', 'pending');
+                    if (isManual) alert(explainGitHubError(404));
+                } else {
+                    setSyncStatus(paints.length > 0 ? '💾 使用本機快取' : '🔒 未連線雲端', 'neutral');
+                }
+            } catch (err) {
+                console.error(err);
+                const isLocalFile = window.location.protocol === 'file:';
+                setSyncStatus(isLocalFile ? '💻 本機開啟（請匯入 CSV）' : '⚠️ 離線（本機快取）', isLocalFile ? 'neutral' : 'error');
+                if (isManual) alert('讀取失敗：' + (isLocalFile ? '直接雙擊開啟 HTML 時瀏覽器會阻擋讀取同資料夾 CSV，請使用側邊欄「選擇本機 CSV 檔案」匯入，或部署至 GitHub Pages。' : err.message));
+            }
+        }
+
+        async function syncToGitHub(isManual = false) {
+            const token = getToken();
+            if (!token) {
+                setSyncStatus('🔒 僅存本機（未設 Token）', 'neutral');
+                if (isManual) alert('請先在左側選單貼入您的 GitHub Token，才能將修改寫回雲端！');
+                return;
+            }
+            if (isSyncing) {
+                pendingSync = true;
+                pendingManual = pendingManual || isManual;
+                setSyncStatus('🟡 排隊同步中...', 'pending');
+                return;
+            }
+
+            clearTimeout(autoSyncTimer);
+            isSyncing = true;
+            pendingSync = false;
+            setSyncStatus('☁️ 寫入雲端中...', 'loading');
+
+            try {
+                const csvSnapshot = buildCSVContent();
+                await putGitHubCSV(
+                    csvSnapshot,
+                    `Update paints.csv (${new Date().toLocaleString('zh-TW')})`,
+                    token
+                );
+                if (!pendingSync) {
+                    setUnsynced(false);
+                    const nowStr = new Date().toTimeString().slice(0, 5);
+                    setSyncStatus(`✅ 已存雲端 (${nowStr})`, 'success');
+                }
+                if (isManual && !pendingSync) {
+                    closeDrawer();
+                    alert(`同步成功！已將最新 ${paints.length} 筆漆料（13 欄含 HEX 色碼）寫入 GitHub 雲端。`);
+                }
+            } catch (err) {
+                console.error(err);
+                pendingSync = false;
+                pendingManual = false;
+                setSyncStatus('❌ 雲端寫入失敗', 'error');
+                if (isManual) alert('寫入 GitHub 失敗：' + err.message);
+            } finally {
+                isSyncing = false;
+                if (pendingSync) {
+                    const nextManual = pendingManual;
+                    pendingManual = false;
+                    syncToGitHub(nextManual);
+                }
+            }
+        }
+
+        function scheduleAutoSync() {
+            setUnsynced(true);
+            if (!getToken()) {
+                setSyncStatus('🔒 僅存本機（未設 Token）', 'neutral');
+                return;
+            }
+            if (isSyncing) {
+                pendingSync = true;
+                setSyncStatus('🟡 排隊同步中...', 'pending');
+                return;
+            }
+            pendingSync = true;
+            setSyncStatus('🟡 待同步至雲端...', 'pending');
+            clearTimeout(autoSyncTimer);
+            autoSyncTimer = setTimeout(() => syncToGitHub(false), 1800);
+        }
+
+        // ==========================================
+        // 🎨 色塊設定 Modal（獨立品牌色 + 同步標準色）
+        // ==========================================
+        function openColorModal(config) {
+            currentColorEdit = config;
+            const paint = paints.find(p => p.id === config.paintId);
+            if (!paint) return;
+
+            const hint = document.getElementById('modal-hex-hint');
+            const resetBtn = document.getElementById('modal-reset-btn');
+            const kicker = document.getElementById('color-modal-kicker');
+            const title = document.getElementById('color-modal-title');
+            const subtitle = document.getElementById('color-modal-subtitle');
+
+            let currentHex = '';
+            let defaultHex = '';
+            if (config.mode === 'std') {
+                kicker.textContent = '設定標準色色塊';
+                title.textContent = config.stdKey;
+                const matches = paints.filter(p => parseStdColorInfo(p.stdColor).primaryKey === config.stdKey);
+                const src = paint.stdHexSource || '未設定';
+                subtitle.textContent = `將同步套用至 ${matches.length} 筆同標準色漆料｜來源：${src}`;
+                currentHex = normalizeHex(paint.stdHex);
+                defaultHex = normalizeHex(defaultColorCache[config.stdKey]);
+            } else {
+                kicker.textContent = '設定單瓶品牌色塊';
+                title.textContent = `${paint.brand} ${paint.code || paint.series || '無編號'}`;
+                const src = paint.brandHexSource || '未設定';
+                subtitle.textContent = `${paint.name}｜來源：${src}`;
+                currentHex = normalizeHex(paint.brandHex);
+                const lookupKey = paint.code ? `${paint.brand}-${paint.code}` : '';
+                defaultHex = lookupKey ? normalizeHex(defaultColorCache[lookupKey]) : '';
+            }
+
+            const displayHex = currentHex || defaultHex || '#94a3b8';
+            document.getElementById('modal-color-preview').style.backgroundColor = displayHex;
+            document.getElementById('modal-color-picker').value = displayHex;
+            document.getElementById('modal-hex-input').value = currentHex || '';
+            resetBtn.textContent = defaultHex ? '恢復預設色' : '清除色碼';
+            hint.innerHTML = '支援 6 碼（如 <code class="font-mono text-slate-600">#4c5359</code> 或 <code class="font-mono text-slate-600">4c5359</code>）及 3 碼色碼';
+            hint.className = 'text-[11px] text-slate-400 mt-1.5';
+
+            document.getElementById('color-modal').classList.remove('hidden');
+            setTimeout(() => {
+                const hexInput = document.getElementById('modal-hex-input');
+                hexInput.focus();
+                hexInput.select();
+            }, 60);
+        }
+
+        function closeColorModal() {
+            document.getElementById('color-modal').classList.add('hidden');
+            currentColorEdit = null;
+        }
+
+        async function pasteHexFromClipboard() {
+            const hexInput = document.getElementById('modal-hex-input');
+            try {
+                const text = await navigator.clipboard.readText();
+                if (text) {
+                    hexInput.value = text.trim();
+                    hexInput.dispatchEvent(new Event('input'));
+                }
+            } catch (e) {
+                hexInput.focus();
+                hexInput.select();
+            }
+        }
+
+        function confirmModalColor() {
+            if (!currentColorEdit) return;
+            const rawVal = document.getElementById('modal-hex-input').value;
+            const validHex = normalizeHex(rawVal);
+            if (!validHex) {
+                const hint = document.getElementById('modal-hex-hint');
+                hint.textContent = '⚠️ 色碼格式錯誤，請輸入有效的 Hex 色碼（例如 #4c5359）';
+                hint.className = 'text-[11px] text-red-600 font-bold mt-1.5';
+                document.getElementById('modal-hex-input').focus();
+                return;
+            }
+
+            if (currentColorEdit.mode === 'std') {
+                const key = currentColorEdit.stdKey;
+                const defaultHex = normalizeHex(defaultColorCache[key]);
+                const src = defaultHex && defaultHex === validHex ? 'index_default' : 'custom';
+                paints.forEach(p => {
+                    if (parseStdColorInfo(p.stdColor).primaryKey === key) {
+                        p.stdHex = validHex;
+                        p.stdHexSource = src;
+                    }
+                });
+            } else {
+                const paint = paints.find(p => p.id === currentColorEdit.paintId);
+                if (paint) {
+                    const lookupKey = paint.code ? `${paint.brand}-${paint.code}` : '';
+                    const defaultHex = lookupKey ? normalizeHex(defaultColorCache[lookupKey]) : '';
+                    paint.brandHex = validHex;
+                    paint.brandHexSource = defaultHex && defaultHex === validHex ? 'index_default' : 'custom';
+                }
+            }
+
+            closeColorModal();
+            saveAll();
+        }
+
+        function resetModalColor() {
+            if (!currentColorEdit) return;
+            if (currentColorEdit.mode === 'std') {
+                const key = currentColorEdit.stdKey;
+                const defaultHex = normalizeHex(defaultColorCache[key]);
+                paints.forEach(p => {
+                    if (parseStdColorInfo(p.stdColor).primaryKey === key) {
+                        p.stdHex = defaultHex || '';
+                        p.stdHexSource = defaultHex ? 'index_default' : '';
+                    }
+                });
+            } else {
+                const paint = paints.find(p => p.id === currentColorEdit.paintId);
+                if (paint) {
+                    const lookupKey = paint.code ? `${paint.brand}-${paint.code}` : '';
+                    const defaultHex = lookupKey ? normalizeHex(defaultColorCache[lookupKey]) : '';
+                    paint.brandHex = defaultHex || '';
+                    paint.brandHexSource = defaultHex ? 'index_default' : '';
+                }
+            }
+            closeColorModal();
+            saveAll();
+        }
+
+        // ==========================================
+        // ✏️ 新增 / 編輯漆料 Modal
+        // ==========================================
+        function populateFormDatalists() {
+            const uniqueBrands = [...new Set(paints.map(p => p.brand).filter(Boolean))].sort();
+            const uniqueSeries = [...new Set(paints.map(p => p.series).filter(Boolean))].sort();
+            document.getElementById('brand-list').innerHTML = uniqueBrands.map(b => `<option value="${escapeHtml(b)}">`).join('');
+            document.getElementById('series-list').innerHTML = uniqueSeries.map(s => `<option value="${escapeHtml(s)}">`).join('');
+        }
+
+        function openAddModal() {
+            populateFormDatalists();
+            document.getElementById('paint-form').reset();
+            document.getElementById('edit-paint-id').value = '';
+            document.getElementById('form-qty').value = '1';
+            document.getElementById('form-color-family').value = '灰';
+            document.getElementById('paint-modal-title').textContent = '新增漆料';
+            document.getElementById('paint-form-submit-btn').textContent = '確定新增';
+            document.getElementById('paint-modal').classList.remove('hidden');
+            closeDrawer();
+        }
+
+        function openEditModal(id) {
+            const p = paints.find(x => x.id === id);
+            if (!p) return;
+            populateFormDatalists();
+            document.getElementById('edit-paint-id').value = String(p.id);
+            document.getElementById('form-brand').value = p.brand || '';
+            document.getElementById('form-series').value = p.series || '';
+            document.getElementById('form-code').value = p.code || '';
+            document.getElementById('form-name').value = p.name || '';
+            document.getElementById('form-qty').value = String(p.qty ?? 0);
+            document.getElementById('form-usage').value = p.usage || '';
+            document.getElementById('form-others').value = p.others || '';
+            document.getElementById('form-std-color').value = p.stdColor || '';
+            const sel = document.getElementById('form-color-family');
+            if (![...sel.options].some(opt => opt.value === p.colorFamily)) {
+                const extraOpt = document.createElement('option');
+                extraOpt.value = p.colorFamily;
+                extraOpt.textContent = p.colorFamily;
+                sel.appendChild(extraOpt);
+            }
+            sel.value = p.colorFamily || '其他';
+            document.getElementById('paint-modal-title').textContent = '編輯漆料';
+            document.getElementById('paint-form-submit-btn').textContent = '儲存修改並同步';
+            document.getElementById('paint-modal').classList.remove('hidden');
+        }
+
+        function closePaintModal() {
+            document.getElementById('paint-modal').classList.add('hidden');
+        }
+
+        function handleSavePaint(e) {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const editIdRaw = document.getElementById('edit-paint-id').value;
+            const stdColor = normalizeStdColorRaw(fd.get('stdColor'));
+            const brand = sanitizeInlineText(fd.get('brand')) || '未知';
+            const series = sanitizeInlineText(fd.get('series'));
+            const code = sanitizeInlineText(fd.get('code'));
+            const name = sanitizeInlineText(fd.get('name'));
+            const qty = Math.max(0, parseInt(fd.get('qty'), 10) || 0);
+            const usage = sanitizeInlineText(fd.get('usage'));
+            const others = sanitizeInlineText(fd.get('others'));
+            const colorFamily = sanitizeInlineText(fd.get('colorFamily')) || '其他';
+
+            const { primaryKey } = parseStdColorInfo(stdColor);
+
+            if (editIdRaw) {
+                const p = paints.find(x => x.id === Number(editIdRaw));
+                if (!p) return;
+                const oldPrimary = parseStdColorInfo(p.stdColor).primaryKey;
+                const brandCodeChanged = (p.brand !== brand || p.code !== code);
+                Object.assign(p, { stdColor, brand, series, code, name, qty, usage, others, colorFamily });
+
+                if (oldPrimary !== primaryKey) {
+                    const existing = primaryKey ? paints.find(x => x.id !== p.id && parseStdColorInfo(x.stdColor).primaryKey === primaryKey && x.stdHex) : null;
+                    if (existing) {
+                        p.stdHex = existing.stdHex;
+                        p.stdHexSource = existing.stdHexSource;
+                    } else if (primaryKey && defaultColorCache[primaryKey]) {
+                        p.stdHex = normalizeHex(defaultColorCache[primaryKey]);
+                        p.stdHexSource = 'index_default';
+                    } else {
+                        p.stdHex = '';
+                        p.stdHexSource = '';
+                    }
+                }
+                if (brandCodeChanged && !p.brandHex && code && defaultColorCache[`${brand}-${code}`]) {
+                    p.brandHex = normalizeHex(defaultColorCache[`${brand}-${code}`]);
+                    p.brandHexSource = 'index_default';
+                }
+            } else {
+                const existingStd = primaryKey ? paints.find(x => parseStdColorInfo(x.stdColor).primaryKey === primaryKey && x.stdHex) : null;
+                let stdHex = existingStd ? existingStd.stdHex : '';
+                let stdHexSource = existingStd ? existingStd.stdHexSource : '';
+                if (!stdHex && primaryKey && defaultColorCache[primaryKey]) {
+                    stdHex = normalizeHex(defaultColorCache[primaryKey]);
+                    stdHexSource = 'index_default';
+                }
+                const bk = code ? `${brand}-${code}` : '';
+                const brandHex = bk && defaultColorCache[bk] ? normalizeHex(defaultColorCache[bk]) : '';
+                const brandHexSource = brandHex ? 'index_default' : '';
+
+                paints.unshift({
+                    id: nextPaintId++,
+                    stdColor, brand, series, code, name, qty, usage, others, colorFamily,
+                    stdHex, stdHexSource, brandHex, brandHexSource
+                });
+            }
+
+            closePaintModal();
+            saveAll();
+        }
+
+        // ==========================================
+        // 🚀 初始化與事件綁定
+        // ==========================================
+        function loadLocalCache() {
+            try {
+                const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+                if (Array.isArray(raw)) {
+                    let maxId = 0;
+                    paints = raw.map((item, idx) => {
+                        const id = Number.isInteger(item.id) && item.id > 0 ? item.id : idx + 1;
+                        if (id > maxId) maxId = id;
+                        return {
+                            id,
+                            stdColor: normalizeStdColorRaw(item.stdColor),
+                            brand: sanitizeInlineText(item.brand) || '未知',
+                            series: sanitizeInlineText(item.series),
+                            code: sanitizeInlineText(item.code),
+                            name: sanitizeInlineText(item.name),
+                            qty: Math.max(0, parseInt(item.qty, 10) || 0),
+                            usage: sanitizeInlineText(item.usage),
+                            others: sanitizeInlineText(item.others),
+                            colorFamily: sanitizeInlineText(item.colorFamily) || '其他',
+                            stdHex: normalizeHex(item.stdHex),
+                            stdHexSource: sanitizeInlineText(item.stdHexSource),
+                            brandHex: normalizeHex(item.brandHex),
+                            brandHexSource: sanitizeInlineText(item.brandHexSource)
+                        };
+                    });
+                    nextPaintId = maxId + 1;
+                }
+            } catch (e) {
+                paints = [];
+                nextPaintId = 1;
+            }
+        }
+
+        function init() {
+            loadLocalCache();
+            const savedToken = getToken();
+            if (savedToken) {
+                document.getElementById('github-token-input').value = savedToken;
+            }
+            updateHeaderSyncButton();
+            setupEventListeners();
+            refreshUI();
+            loadFromGitHub(false);
+        }
+
+        function setupEventListeners() {
+            document.getElementById('csv-upload').addEventListener('change', handleFileUpload);
+            document.getElementById('search-input').addEventListener('input', render);
+            document.getElementById('brand-filter').addEventListener('change', render);
+            document.getElementById('color-filter').addEventListener('change', render);
+            document.getElementById('paint-form').addEventListener('submit', handleSavePaint);
+
+            // 卡片區事件委派（避免內聯 onclick 字串跳脫問題）
+            document.getElementById('paint-grid').addEventListener('click', (e) => {
+                const target = e.target.closest('[data-action]');
+                if (!target) return;
+                const action = target.dataset.action;
+                const id = Number(target.dataset.id);
+                if (action === 'delete') deletePaint(id);
+                else if (action === 'edit') openEditModal(id);
+                else if (action === 'qty-dec') updateQty(id, -1);
+                else if (action === 'qty-inc') updateQty(id, 1);
+                else if (action === 'swatch-brand') openColorModal({ mode: 'brand', paintId: id });
+                else if (action === 'swatch-std') openColorModal({ mode: 'std', paintId: id, stdKey: target.dataset.stdKey });
+            });
+
+            // 廠牌統計點擊快速篩選
+            document.getElementById('brand-stats').addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-brand-chip]');
+                if (!btn) return;
+                const brand = btn.dataset.brandChip;
+                const bf = document.getElementById('brand-filter');
+                bf.value = bf.value === brand ? '' : brand;
+                render();
+            });
+
+            const modalPicker = document.getElementById('modal-color-picker');
+            const modalHexInput = document.getElementById('modal-hex-input');
+
+            modalPicker.addEventListener('input', (e) => {
+                const hex = e.target.value.toLowerCase();
+                modalHexInput.value = hex;
+                document.getElementById('modal-color-preview').style.backgroundColor = hex;
+                const hint = document.getElementById('modal-hex-hint');
+                hint.textContent = `✓ 已選擇：${hex.toUpperCase()}`;
+                hint.className = 'text-[11px] text-emerald-600 font-bold mt-1.5';
+            });
+
+            modalHexInput.addEventListener('input', (e) => {
+                const validHex = normalizeHex(e.target.value);
+                const hint = document.getElementById('modal-hex-hint');
+                if (validHex) {
+                    document.getElementById('modal-color-preview').style.backgroundColor = validHex;
+                    modalPicker.value = validHex;
+                    hint.textContent = `✓ 有效色碼：${validHex.toUpperCase()}`;
+                    hint.className = 'text-[11px] text-emerald-600 font-bold mt-1.5';
+                } else {
+                    hint.innerHTML = '支援 6 碼（如 <code class="font-mono text-slate-600">#4c5359</code> 或 <code class="font-mono text-slate-600">4c5359</code>）及 3 碼色碼';
+                    hint.className = 'text-[11px] text-slate-400 mt-1.5';
+                }
+            });
+
+            modalHexInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    confirmModalColor();
+                } else if (e.key === 'Escape') {
+                    closeColorModal();
+                }
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    if (!document.getElementById('color-modal').classList.contains('hidden')) closeColorModal();
+                    else if (!document.getElementById('paint-modal').classList.contains('hidden')) closePaintModal();
+                }
+            });
+
+            window.addEventListener('beforeunload', (e) => {
+                if (hasUnsynced && getToken()) {
+                    e.preventDefault();
+                    e.returnValue = '';
+                }
+            });
+        }
+
+        function toggleDrawer() {
+            const d = document.getElementById('drawer');
+            const o = document.getElementById('drawer-overlay');
+            if (d.classList.contains('closed')) {
+                d.classList.remove('closed');
+                o.classList.remove('hidden');
+                setTimeout(() => o.classList.add('opacity-40'), 10);
+            } else {
+                closeDrawer();
+            }
+        }
+
+        function closeDrawer() {
+            const d = document.getElementById('drawer');
+            const o = document.getElementById('drawer-overlay');
+            d.classList.add('closed');
+            o.classList.remove('opacity-40');
+            setTimeout(() => o.classList.add('hidden'), 300);
+        }
+
+        function deletePaint(id) {
+            const target = paints.find(p => p.id === id);
+            if (!target) return;
+            if (confirm(`確定刪除「${target.brand} ${target.code || target.name}」？`)) {
+                paints = paints.filter(p => p.id !== id);
+                saveAll();
+            }
+        }
+
+        function updateQty(id, delta) {
+            const p = paints.find(x => x.id === id);
+            if (p) {
+                p.qty = Math.max(0, (p.qty || 0) + delta);
+                saveAll();
+            }
+        }
+
+        function saveAll() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(paints));
+            refreshUI();
+            scheduleAutoSync();
+        }
+
+        function handleFileUpload(e) {
+            const f = e.target.files[0];
+            if (!f) return;
+            const encoding = document.getElementById('encoding-selector').value;
+            const r = new FileReader();
+            r.onload = (ev) => {
+                const rows = parseCSV(ev.target.result);
+                const loaded = rowsToPaints(rows);
+                if (loaded.length === 0) {
+                    alert('無法從檔案解析出有效漆料資料，請確認編碼與欄位格式。');
+                    return;
+                }
+                paints = loaded;
+                saveAll();
+                closeDrawer();
+                alert(`本機匯入成功！共載入 ${paints.length} 筆品項。${getToken() ? '\n系統將在約 2 秒後自動同步寫入 GitHub paints.csv！' : ''}`);
+            };
+            r.readAsText(f, encoding);
+            e.target.value = ''; // 允許重複匯入同名檔案
+        }
+
+        function exportCSV() {
+            const csvText = buildCSVContent();
+            const d = new Date();
+            const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+            const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `paints_backup_${stamp}.csv`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        function clearStorage() {
+            if (confirm('確定清空本機資料快取並重新從雲端載入嗎？（已儲存的 GitHub Token 會保留）')) {
+                localStorage.removeItem(STORAGE_KEY);
+                localStorage.removeItem(UNSYNCED_KEY);
+                window.location.reload();
+            }
+        }
+
+        function refreshUI() {
+            const welcome = document.getElementById('welcome-state');
+            const main = document.getElementById('main-content');
+            if (paints.length === 0) {
+                welcome.classList.remove('hidden');
+                main.classList.add('hidden');
+                return;
+            }
+            welcome.classList.add('hidden');
+            main.classList.remove('hidden');
+
+            const brands = [...new Set(paints.map(p => p.brand))].sort();
+            const families = [...new Set(paints.map(p => p.colorFamily))].sort();
+            const bf = document.getElementById('brand-filter');
+            const cf = document.getElementById('color-filter');
+            const curB = bf.value;
+            const curC = cf.value;
+
+            bf.innerHTML = '<option value="">所有品牌</option>' + brands.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');
+            cf.innerHTML = '<option value="">所有分類</option>' + families.map(f => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join('');
+            bf.value = brands.includes(curB) ? curB : '';
+            cf.value = families.includes(curC) ? curC : '';
+            render();
+        }
+
+        function render() {
+            const rawQuery = document.getElementById('search-input').value.trim().toLowerCase();
+            const compactQuery = rawQuery.replace(/[\s\-_]+/g, '');
+            const bf = document.getElementById('brand-filter').value;
+            const cf = document.getElementById('color-filter').value;
+
+            const filtered = paints.filter(p => {
+                if (bf && p.brand !== bf) return false;
+                if (cf && p.colorFamily !== cf) return false;
+                if (!rawQuery) return true;
+                const haystack = `${p.brand} ${p.series} ${p.code} ${p.name} ${p.stdColor} ${p.usage} ${p.others} ${p.colorFamily}`.toLowerCase();
+                if (haystack.includes(rawQuery)) return true;
+                return compactQuery.length > 0 && haystack.replace(/[\s\-_]+/g, '').includes(compactQuery);
+            });
+
+            const totalBottles = filtered.reduce((sum, p) => sum + (p.qty || 0), 0);
+            document.getElementById('total-count').textContent = String(filtered.length);
+            document.getElementById('total-bottles').textContent = `共 ${totalBottles} 瓶`;
+
+            const stats = {};
+            paints.forEach(p => {
+                if (!cf || p.colorFamily === cf) stats[p.brand] = (stats[p.brand] || 0) + 1;
+            });
+            document.getElementById('brand-stats').innerHTML = Object.entries(stats)
+                .sort((a, b) => b[1] - a[1])
+                .map(([b, c]) => {
+                    const active = bf === b;
+                    const cls = active
+                        ? 'bg-slate-800 text-white border-slate-800'
+                        : 'bg-white text-slate-700 border-slate-100 hover:bg-slate-50';
+                    const cntCls = active ? 'text-white' : 'text-slate-700';
+                    const lblCls = active ? 'text-slate-300' : 'text-slate-400';
+                    return `<button type="button" data-brand-chip="${escapeHtml(b)}" class="${cls} px-2.5 py-1 rounded-lg border flex items-center gap-1.5 shadow-sm shrink-0 font-bold transition-colors"><span class="text-[9px] ${lblCls} uppercase">${escapeHtml(b)}</span><span class="text-xs ${cntCls}">${c}</span></button>`;
+                }).join('');
+
+            const grid = document.getElementById('paint-grid');
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                document.getElementById('empty-state').classList.remove('hidden');
+                return;
+            }
+            document.getElementById('empty-state').classList.add('hidden');
+
+            grid.innerHTML = filtered.map(p => {
+                const bh = normalizeHex(p.brandHex);
+                const fh = normalizeHex(p.stdHex);
+                const stdInfo = parseStdColorInfo(p.stdColor);
+                const displayCode = p.code || '無編號';
+                const codeCls = p.code ? 'text-slate-800' : 'text-slate-400 italic text-base';
+                const tagCls = getTagClass(p.colorFamily);
+                const safeUsage = p.usage ? escapeHtml(p.usage) : '';
+                const safeSeries = p.series ? escapeHtml(p.series) : '';
+                const safeOthers = p.others ? escapeHtml(p.others) : '';
+
+                const stdBlock = stdInfo.primaryKey ? `
+                    <div class="bg-slate-50 p-2 rounded-lg flex items-center justify-between gap-2 border border-slate-100">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[9px] text-slate-400 font-bold uppercase shrink-0">${escapeHtml(stdInfo.label)}</span>
+                                <span class="text-[11px] text-slate-700 font-mono font-bold truncate">${escapeHtml(stdInfo.primaryKey)}</span>
+                            </div>
+                            ${stdInfo.extras.length > 0 ? `<div class="text-[9px] text-slate-400 font-mono mt-0.5 truncate">${stdInfo.extras.map(escapeHtml).join(' · ')}</div>` : ''}
+                        </div>
+                        <button type="button" class="fs-swatch" style="background-color: ${fh || '#f8fafc'}" data-action="swatch-std" data-id="${p.id}" data-std-key="${escapeHtml(stdInfo.primaryKey)}" title="點擊設定標準色塊（${escapeHtml(stdInfo.primaryKey)}）">${fh ? '' : '+'}</button>
+                    </div>` : '';
+
+                return `
+                <div class="paint-card bg-white rounded-2xl border border-slate-200 p-3.5 flex flex-col shadow-sm relative overflow-hidden">
+                    <div class="absolute top-2 right-2 flex items-center gap-0.5">
+                        <button type="button" data-action="edit" data-id="${p.id}" class="text-slate-300 hover:text-blue-600 font-bold p-1 text-sm leading-none" title="編輯漆料">✎</button>
+                        <button type="button" data-action="delete" data-id="${p.id}" class="text-slate-300 hover:text-red-500 font-bold p-1 text-sm leading-none" title="刪除漆料">✕</button>
+                    </div>
+                    <div class="mb-2 pr-12">
+                        <div class="flex items-center flex-wrap gap-1.5 mb-1.5">
+                            <span class="text-[9px] font-black bg-slate-800 text-white px-1.5 py-0.5 rounded uppercase tracking-tighter">${escapeHtml(p.brand)}</span>
+                            <span class="${tagCls} px-2 py-0.5 rounded-full text-[9px] font-black shadow-sm">${escapeHtml(p.colorFamily)}</span>
+                            ${safeSeries ? `<span class="text-[9px] font-bold text-slate-400 truncate max-w-[140px]" title="${safeSeries}">${safeSeries}</span>` : ''}
+                        </div>
+                        <div class="flex items-center">
+                            <h3 class="text-lg font-black ${codeCls} leading-none">${escapeHtml(displayCode)}</h3>
+                            <button type="button" class="brand-swatch" style="background-color: ${bh || '#f8fafc'}" data-action="swatch-brand" data-id="${p.id}" title="點擊設定此筆品牌色塊">${bh ? '' : '+'}</button>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <p class="text-slate-700 text-sm font-bold leading-snug mb-1">${escapeHtml(p.name)}</p>
+                        ${safeUsage ? `<p class="text-[11px] text-slate-400 line-clamp-2 italic font-medium"># ${safeUsage}</p>` : ''}
+                    </div>
+                    <div class="space-y-2 mt-auto">
+                        ${stdBlock}
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center bg-slate-100 rounded-lg p-0.5 shrink-0">
+                                <button type="button" data-action="qty-dec" data-id="${p.id}" class="w-8 h-8 rounded-md bg-white shadow-sm font-bold active:bg-red-50">-</button>
+                                <span class="px-3 font-black text-slate-700 text-sm min-w-[32px] text-center">${p.qty}</span>
+                                <button type="button" data-action="qty-inc" data-id="${p.id}" class="w-8 h-8 rounded-md bg-white shadow-sm font-bold active:bg-green-50">+</button>
+                            </div>
+                            ${safeOthers ? `<span class="text-[9px] text-slate-400 font-mono font-bold text-right break-words">REF: ${safeOthers}</span>` : ''}
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        init();
+    </script>
+</body>
+</html>
